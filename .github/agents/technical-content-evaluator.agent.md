@@ -84,6 +84,7 @@ Before ANY other analysis, calculate the Documentation Wrapper Score (0-100):
 - Validate that code examples follow language/framework conventions
 - Check that technical terminology is used correctly and consistently
 - Verify all external links are valid and point to correct resources
+- Verify external website links open in a new tab with `target="_blank" rel="noopener noreferrer"` and an accessible "(opens in a new tab)" notice; internal links should remain in the current tab
 - Test that referenced files actually exist in the repository
 - Validate service names, API endpoints, and tool versions are accurate
 - **CRITICAL**: Cross-reference code snippets in content with their source files to ensure accuracy and synchronization

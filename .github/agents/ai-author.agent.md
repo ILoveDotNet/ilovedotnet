@@ -218,6 +218,7 @@ Follow these steps in order:
    - [ ] Each idea is explained once; remove filler, repetition, and empty transitions
    - [ ] Prose is direct and concise without losing steps, caveats, or technical context
    - [ ] Links and calls to action are included only when useful
+   - [ ] External website links use `target="_blank" rel="noopener noreferrer"` and an accessible "(opens in a new tab)" notice; internal links remain in the current tab
 
    ✅ **Build Verification:**
    - [ ] Run `dotnet format --verbosity quiet whitespace --folder`

@@ -49,6 +49,7 @@ Current ASP.NET Core package version: **11.0.0**. Always match this version when
 ## Project-Specific Conventions
 - **Namespaces**: Each RCL has its own namespace matching folder name
 - **Imports**: Use `_Imports.razor` for shared using statements
+- **External links**: Open external website links in a new tab using `target="_blank" rel="noopener noreferrer"`; include accessible notice such as `<span class="sr-only">(opens in a new tab)</span>`. Keep internal navigation in the current tab.
 - **Performance**: Dynamic image loading pattern (`_imageSource` variable pattern); `WasmBuildNative=true`, globalization/timezone data off
 - **SEO**: Pre-rendering via `BlazorWasmPreRendering.Build` (mode `WebAssemblyPrerendered`)
 - **Blog Placement**: Create blogs in appropriate `{Category}DemoComponents` project
