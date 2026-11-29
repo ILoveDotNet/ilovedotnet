@@ -1,0 +1,89 @@
+@page "/blogs/oauth-openid-connect-flows"
+@using SharedModels
+@using BaseComponents
+@inherits BasePage
+
+<Content FileName=@nameof(OAuthFlows)>
+  <ContentBody>
+    <What>
+      <h3>OAuth and OpenID Connect Flows</h3>
+      <p>An OAuth flow is a defined exchange through which a client obtains a token for a protected resource. OpenID Connect uses OAuth authorization flows to add a user sign-in result. This guide compares the browser-based authorization code flow with PKCE, the service-to-service client credentials grant, and the historical implicit flow.</p>
+    </What>
+
+    <Why>
+      <p>Choosing a flow determines which party handles credentials and where authorization results travel. A browser-facing application that receives bearer tokens in a front-channel redirect exposes them to more browser history, script, and interception risks than a flow that returns a short-lived code for a protected exchange.</p>
+      <p>Application type matters too. A native app or single-page app cannot keep a client secret confidential, while a backend service can authenticate itself if it can protect its credentials. A user sign-in flow is also the wrong fit for unattended service access because it adds a user whose identity is not part of that operation.</p>
+    </Why>
+
+    <How>
+      <h4>Use authorization code with PKCE for user sign-in</h4>
+      <p>For an interactive OIDC sign-in, use the authorization code flow with Proof Key for Code Exchange (PKCE). PKCE binds the authorization code to the client instance that started the request; it works for public clients and adds protection for confidential clients as well.</p>
+      <CodeSnippet CssClass="language-text">
+  Client                 Browser                 Provider
+    |                        |                        |
+    | create state, nonce,   |                        |
+    | verifier + challenge   |                        |
+    |-- start authorization -&gt;|                        |
+    |                        |-- request: response -----&gt;|
+    |                        |   type = code,          |
+    |                        |   state, nonce,         |
+    |                        |   challenge             |
+    |                        |                        | authenticate user
+    |                        |&lt;-- redirect: code + ----|
+    |                        |    state                |
+    |&lt;-- callback -----------|                        |
+    | verify state           |                        |
+    |-- code + verifier (token request) -------------&gt;|
+    |&lt;-- ID token + access token; refresh if issued --|
+    | validate ID token and nonce, if sent            |
+      </CodeSnippet>
+      <p>The client generates an unpredictable <Highlight>state</Highlight> value for this browser transaction, a high-entropy PKCE verifier, and an OIDC <Highlight>nonce</Highlight> if it uses nonce binding. It sends the SHA-256-derived <Highlight>code_challenge</Highlight> with the authorization request, along with its client ID, <Highlight>response_type=code</Highlight>, the registered redirect URI, and the required scopes. The <Highlight>openid</Highlight> scope requests OIDC sign-in. RFC 9700 requires public clients to use PKCE and recommends it for confidential clients; use the <Highlight>S256</Highlight> method.</p>
+      <p>The browser carries the authorization request to the provider, where the user signs in and may be asked for consent. The challenge is safe to send at this stage; the verifier stays with the client until the token request. A client secret cannot provide this protection to an app whose distributed code can be inspected.</p>
+      <p>The provider authenticates the user and redirects the browser to the registered callback with a short-lived, single-use authorization code and the original state. The client checks state when it uses state for transaction correlation, then sends the code and original PKCE verifier to the token endpoint, along with the same redirect URI when one was included in the authorization request. The provider issues tokens only if the verifier matches the earlier challenge. OIDC nonce is optional in code flow; if sent, it must be included in and match the validated ID token. RFC 9700 permits CSRF protection to rely on supported PKCE or, for OIDC, nonce, though libraries commonly use state as well.</p>
+      <p>The client validates the returned ID token before creating an application session. If the client is confidential, it also authenticates at the token endpoint using a registered method; a public client must not pretend that a hard-coded secret embedded in its app is confidential.</p>
+
+      <h4>Handle refresh tokens as high-value credentials</h4>
+      <p>A refresh token is issued only when the authorization server's policy and grant permit it; do not assume every code-flow response contains one. Send it only to the token endpoint, store it with protection appropriate to the client type, and never send it to the API. For public clients, RFC 9700 requires refresh tokens to be sender-constrained or protected with rotation. With rotation, replace the old token atomically with the new one and treat reuse/replay responses according to the provider's recovery guidance. Client-credentials responses generally should not include refresh tokens; the service requests another access token when needed.</p>
+
+      <h4>Choose the client credentials grant for a service identity</h4>
+      <p>Use <Highlight>client_credentials</Highlight> when a backend service calls an API as itself and no end-user is involved. The service authenticates to the token endpoint, requests the narrow scopes it needs, and presents the resulting access token to the API.</p>
+      <CodeSnippet CssClass="language-text">
+  [Background worker] -- client authentication and scope --&gt;
+                                             [Authorization server]
+  [Background worker] &lt;-- access token -------+
+
+  [Background worker] -- access token ------&gt; [Billing API]
+  [Background worker] &lt;-- API response -------+
+
+  Authority: worker identity, not a signed-in human
+      </CodeSnippet>
+      <p>Protect the service credential with an appropriate secret store or use a stronger supported client-authentication method such as a private key or workload identity. Do not use this grant to impersonate an end user; use a user-delegated flow when the API call must carry a user's consent or identity.</p>
+
+      <h4>Retire implicit flow for new designs</h4>
+      <p>The implicit grant returns an access token directly from the authorization endpoint through the browser. This front-channel delivery increases exposure to token leakage and injection. RFC 9700 recommends using the authorization code response type instead of response types that issue access tokens at the authorization endpoint; this is a best-current-practice recommendation, not a blanket normative prohibition. Code flow with PKCE is the safer choice for modern public clients.</p>
+      <p>Older systems may still document implicit flow for compatibility. Treat it as historical, avoid enabling it for new applications, and plan a migration to authorization code with PKCE rather than copying old examples into a new client.</p>
+
+      <h4>Match the flow to the caller</h4>
+      <CodeSnippet CssClass="language-text">
+  Caller / goal                     Recommended grant
+  --------------------------------  ------------------------------------
+  User signs in through a browser   Authorization code + PKCE (OIDC)
+  Native app signs in a user        Authorization code + PKCE
+  Service calls API as itself       Client credentials
+  Browser receives access token     Avoid implicit for new deployments
+      </CodeSnippet>
+      <p>Use a maintained OIDC/OAuth client library to generate and correlate protocol parameters, process callbacks, and validate tokens. The diagram describes the protocol exchange, not a recommendation to assemble raw token requests by hand.</p>
+
+      <p>Standards: <a href="https://www.rfc-editor.org/rfc/rfc6749.html" target="_blank" rel="noopener noreferrer">OAuth 2.0, RFC 6749 <span class="sr-only">(opens in a new tab)</span></a>, <a href="https://www.rfc-editor.org/rfc/rfc7636.html" target="_blank" rel="noopener noreferrer">PKCE, RFC 7636 <span class="sr-only">(opens in a new tab)</span></a>, <a href="https://www.rfc-editor.org/rfc/rfc9700.html" target="_blank" rel="noopener noreferrer">OAuth 2.0 Security Best Current Practice, RFC 9700 <span class="sr-only">(opens in a new tab)</span></a>, and <a href="https://openid.net/specs/openid-connect-core-1_0.html" target="_blank" rel="noopener noreferrer">OpenID Connect Core 1.0 <span class="sr-only">(opens in a new tab)</span></a>.</p>
+    </How>
+
+    <Summary>
+      <ul>
+        <li>Use authorization code with PKCE for interactive sign-in, including public clients.</li>
+        <li>Use client credentials only when a service calls an API as itself without a user.</li>
+        <li>Correlate the browser request with state, bind the OIDC response with nonce, and validate the ID token before establishing a session.</li>
+        <li>Avoid implicit flow in new designs; use a maintained protocol library instead of hand-building the exchange.</li>
+      </ul>
+    </Summary>
+  </ContentBody>
+</Content>

@@ -60,6 +60,41 @@ public sealed class SitemapTests : IDisposable
     Assert.Equal(contents.GetContentsByChannel("AI").Count, XDocument.Load(path).Root!.Elements().Count());
   }
 
+  [Fact]
+  public void GenerateSitemap_IncludesOAuthLearningPath()
+  {
+    Directory.CreateDirectory(_directory);
+    const string sitemapName = "sitemap-blog-oauth-and-openid-connect.xml";
+    var path = Path.Combine(_directory, sitemapName);
+    var contents = new TableOfContents(new FixedTimeProvider());
+
+    new Sitemap(contents, "OAuth and OpenID Connect").GenerateSitemap(path);
+
+    Assert.Contains(sitemapName, new Sitemaps().Files);
+    XNamespace ns = "http://www.sitemaps.org/schemas/sitemap/0.9";
+    var locations = XDocument.Load(path).Descendants(ns + "loc").Select(element => element.Value).ToArray();
+    Assert.Equal(4, locations.Length);
+    Assert.All(contents.GetContentsByChannel("OAuth and OpenID Connect"),
+        article => Assert.Contains($"https://ilovedotnet.org/blogs/{article.Slug}/", locations));
+  }
+
+  [Fact]
+  public void GenerateChannelSitemap_IncludesOAuthAndOpenIdConnect()
+  {
+    Directory.CreateDirectory(_directory);
+    var path = Path.Combine(_directory, "channels.xml");
+    new Sitemap(new TableOfContents(new FixedTimeProvider()), "Channel").GenerateSitemap(path);
+
+    XNamespace ns = "http://www.sitemaps.org/schemas/sitemap/0.9";
+    var locations = XDocument.Load(path).Descendants(ns + "loc").Select(element => element.Value);
+    Assert.Contains("https://ilovedotnet.org/channels/oauth-and-openid-connect/", locations);
+  }
+
+  private sealed class FixedTimeProvider : TimeProvider
+  {
+    public override DateTimeOffset GetUtcNow() => new(2026, 11, 29, 0, 0, 0, TimeSpan.Zero);
+  }
+
   public void Dispose()
   {
     if (Directory.Exists(_directory))

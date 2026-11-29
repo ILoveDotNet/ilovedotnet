@@ -1,0 +1,90 @@
+@page "/blogs/oauth-openid-connect-fundamentals"
+@using SharedModels
+@using BaseComponents
+@inherits BasePage
+
+<Content FileName=@nameof(OAuthFundamentals)>
+  <ContentBody>
+    <What>
+      <h3>OAuth and OpenID Connect Fundamentals</h3>
+      <p>OAuth 2.0 lets an application obtain limited access to an API on behalf of a user or as itself. OpenID Connect (OIDC) adds a standard way to authenticate a user and communicate that result to an application. This article maps the participants, tokens, claims, and trust checks developers need to distinguish the two protocols.</p>
+    </What>
+
+    <Why>
+      <p>OAuth authorization and user authentication answer different questions. An access token gives a client limited authority to call an API; treating it as proof of a user's identity can make a client accept a token that was issued for a different purpose or recipient.</p>
+      <p>Token formats also carry different trust properties. A readable JSON Web Token (JWT) may contain useful claims, but decoding it alone does not establish who issued it, whether it was altered, or whether the current API should accept it.</p>
+      <p>Federation separates account authentication from each application's local account system. That reduces password handling, while requiring the application to trust a specifically configured identity provider and make its own authorization decisions.</p>
+    </Why>
+
+    <How>
+      <h4>Map the roles and trust boundary</h4>
+      <p>The <Highlight>authorization server</Highlight> issues tokens after a grant. In OIDC deployments, this server also acts as the <Highlight>OpenID Provider (OP)</Highlight>, which authenticates the end user. A <Highlight>client</Highlight> requests access or sign-in, while a <Highlight>resource server</Highlight> is the API that accepts access tokens.</p>
+      <p>An application that consumes OIDC authentication is also called a <Highlight>Relying Party (RP)</Highlight>. Federation means the RP relies on an external provider's authentication result under an established trust relationship; the RP still owns its application session and permissions.</p>
+      <CodeSnippet CssClass="language-text">
+  User -- authenticates --&gt; OpenID Provider / Authorization Server
+  Client / RP -- authorization request --&gt; Provider
+  Client / RP &lt;-- ID token + access token -- Provider token endpoint
+  Client / RP -- access token --&gt; Resource Server (API)
+  Client -- refresh token --&gt; Provider token endpoint only
+
+  Trust path: configured issuer -&gt; metadata -&gt; signing keys
+      </CodeSnippet>
+
+      <h4>Discover endpoints from a trusted issuer</h4>
+      <p>Configure the provider's <Highlight>issuer</Highlight> as trusted application configuration. OIDC Discovery publishes metadata such as the authorization, token, UserInfo, and JSON Web Key Set (JWKS) endpoints. OAuth Authorization Server Metadata provides a related discovery standard for OAuth deployments.</p>
+      <p>Fetch metadata over HTTPS and verify that its issuer identifier matches the configured issuer. Discovery helps the client learn the provider's supported endpoints and capabilities; it does not make an arbitrary issuer supplied by a request trustworthy.</p>
+      <p>For example, a calendar application can let a company identity provider handle sign-in without receiving the employee's password. The provider reports who authenticated; the calendar application still decides which calendars that person may open. When linking a local account, use the validated issuer and subject together: a subject identifier alone is not necessarily unique across providers.</p>
+
+      <h4>Keep the three token purposes separate</h4>
+      <CodeSnippet CssClass="language-text">
+  Token             Issued for              Typical consumer
+  ----------------  ----------------------  --------------------------
+  ID token          Sign-in at the client   OIDC client
+  Access token      API/resource access     Resource server
+  Refresh token     Obtain replacement      Client at token endpoint
+
+  OIDC sign-in result             API authorization
+  ID token --------------------&gt; client
+  Access token ------------------------------------&gt; API
+      </CodeSnippet>
+      <p>An <Highlight>ID token</Highlight> is an OIDC assertion about an authentication event, intended for the client identified by its audience. An <Highlight>access token</Highlight> represents authority for a resource server; it can be an opaque string or a structured token. A <Highlight>refresh token</Highlight> is a credential the client presents to the token endpoint to request new tokens, not a credential to send to an API.</p>
+      <p>Never use an ID token as an API bearer token. The API must validate an access token against its own issuer, audience, lifetime, and authorization requirements.</p>
+
+      <h4>Read scopes and claims in context</h4>
+      <p>A <Highlight>scope</Highlight> is a named permission or requested capability, such as access to a calendar API. OIDC requests include the <Highlight>openid</Highlight> scope to request authentication; optional scopes such as <Highlight>profile</Highlight> or <Highlight>email</Highlight> request standard user information.</p>
+      <p>A <Highlight>claim</Highlight> is a named statement about a subject or token, such as <Highlight>sub</Highlight> (subject identifier), <Highlight>iss</Highlight> (issuer), <Highlight>aud</Highlight> (audience), or <Highlight>exp</Highlight> (expiry time). Scopes express requested access; claims carry values. Providers may represent granted permissions in access-token claims, but the API must follow its issuer's contract and check the permission required for each operation.</p>
+      <p>Consider a calendar client requesting <Highlight>calendar.read</Highlight>: that scope asks for an API capability, not the user's name. A claim such as <Highlight>email</Highlight> supplies a value about the user instead. The authorization server can grant fewer permissions than requested, and a requested claim may be unavailable, so applications should inspect the actual result rather than assume the request succeeded in full.</p>
+      <p>The OIDC <Highlight>UserInfo</Highlight> endpoint returns claims about the authenticated user when called with an access token. The client must verify that the returned <Highlight>sub</Highlight> matches the subject in the validated ID token before associating those claims with that sign-in.</p>
+      <p>For more specific identity requirements, OIDC defines claims such as <Highlight>auth_time</Highlight> (when the user authenticated), <Highlight>acr</Highlight> (the authentication context), and <Highlight>amr</Highlight> (the methods used). A client can request individual claims with the <Highlight>claims</Highlight> request parameter and mark a claim essential. That signals importance, but does not guarantee every ordinary claim will be available: check the returned claims and enforce the application's requirement. An essential <Highlight>acr</Highlight> request can require an authentication context the provider may be unable to meet. Use <Highlight>max_age</Highlight> when recent authentication is required, then check <Highlight>auth_time</Highlight>; do not treat an <Highlight>acr</Highlight> value as a universal assurance scale unless the provider defines its meaning.</p>
+
+      <h4>Understand opaque tokens and signed JWTs</h4>
+      <p>An opaque token has no standardized, client-readable structure. A resource server can validate it through a protected introspection request to the authorization server and evaluate the returned metadata, including whether the token is active.</p>
+      <p>A JWT represents claims in a compact format that may be signed, encrypted, or neither. A signature detects changes and can be verified; it does not encrypt the claims. An unsecured JWT uses the <Highlight>alg=none</Highlight> header value and has no signature, so do not accept it where a signed token is required. OIDC ID tokens must be signed, with a narrow Core exception for a code-flow client that explicitly registered for <Highlight>alg=none</Highlight> when no ID token is returned from the authorization endpoint; ordinary deployments should reject unsecured ID tokens. Allow only algorithms configured for the trusted issuer, and do not put secrets or unnecessary personal data in a signed-only JWT.</p>
+      <p>A common signed JWT has three base64url-encoded parts separated by dots: a header, a claims payload, and a signature. The header identifies the signing algorithm and may include a key identifier; neither the header nor the payload is confidential merely because it is encoded. The signature covers the encoded header and payload, so changing a claim causes verification to fail.</p>
+      <CodeSnippet CssClass="language-text">
+  Issuer (signer)                         Client or API (verifier)
+  header + claims -- base64url encode --&gt; header.payload
+  header.payload -- sign with key --&gt; signature
+  b64url(header).b64url(payload).b64url(signature) --&gt;|
+                                                       |-- verify with trusted key
+                                                       |-- validate claims and purpose
+      </CodeSnippet>
+      <p>With a symmetric signature, the issuer and verifiers share a secret, so every verifier capable of checking a token could also create one. With an asymmetric signature, the issuer signs with a private key and publishes corresponding public keys for verification. RSA and elliptic-curve (EC) signature algorithms are asymmetric families; select algorithms from trusted provider configuration rather than accepting an algorithm chosen by the token.</p>
+      <p>RSA and EC use different mathematical schemes; both let a verifier check a signature without receiving the signing key. Appropriately selected EC curves and algorithms can provide comparable security with smaller keys and signatures, but compatibility and approved algorithms matter more than choosing a family by size alone. For either family, the private key stays with the issuer. A valid signature establishes integrity under the key used; it identifies a trusted issuer only when the verifier has securely bound that key to the configured issuer.</p>
+      <p>Obtain public keys from the trusted issuer's JWKS endpoint. A sound rotation plan publishes a new public key before signing with it and retains old verification keys long enough for previously issued tokens to expire. A verifier may refresh a cached key set for an unknown key identifier, but should rate-limit refreshes and reject tokens that still fail validation.</p>
+      <p>For a signed JWT, verify the signature and then check the expected issuer, audience, expiry, token purpose/type, and any required claims. OIDC clients validate ID tokens for themselves; APIs validate access tokens for themselves. With opaque-token introspection, the API must establish that the token is active for that resource and has the required authority, using the audience/resource and scope fields or equivalent binding defined by the provider. Introspection response fields beyond <Highlight>active</Highlight> are not guaranteed to be identical across providers.</p>
+      <p>Introspection adds a network call to the authorization server; caching its response reduces calls but can delay awareness of revocation. Local JWT validation avoids that call on every request, but an offline API may continue accepting a revoked JWT until expiry unless it has an additional revocation mechanism.</p>
+
+      <p>Standards: <a href="https://www.rfc-editor.org/rfc/rfc6749.html" target="_blank" rel="noopener noreferrer">OAuth 2.0, RFC 6749 <span class="sr-only">(opens in a new tab)</span></a>, <a href="https://openid.net/specs/openid-connect-core-1_0.html" target="_blank" rel="noopener noreferrer">OpenID Connect Core 1.0 <span class="sr-only">(opens in a new tab)</span></a>, <a href="https://openid.net/specs/openid-connect-discovery-1_0.html" target="_blank" rel="noopener noreferrer">OpenID Connect Discovery <span class="sr-only">(opens in a new tab)</span></a>, <a href="https://www.rfc-editor.org/rfc/rfc8414.html" target="_blank" rel="noopener noreferrer">OAuth Authorization Server Metadata, RFC 8414 <span class="sr-only">(opens in a new tab)</span></a>, <a href="https://www.rfc-editor.org/rfc/rfc7519.html" target="_blank" rel="noopener noreferrer">JSON Web Token (JWT), RFC 7519 <span class="sr-only">(opens in a new tab)</span></a>, <a href="https://www.rfc-editor.org/rfc/rfc7515.html" target="_blank" rel="noopener noreferrer">JSON Web Signature (JWS), RFC 7515 <span class="sr-only">(opens in a new tab)</span></a>, <a href="https://www.rfc-editor.org/rfc/rfc7518.html" target="_blank" rel="noopener noreferrer">JSON Web Algorithms (JWA), RFC 7518 <span class="sr-only">(opens in a new tab)</span></a>, <a href="https://www.rfc-editor.org/rfc/rfc8725.html" target="_blank" rel="noopener noreferrer">JWT Best Current Practices, RFC 8725 <span class="sr-only">(opens in a new tab)</span></a>, and <a href="https://www.rfc-editor.org/rfc/rfc7662.html" target="_blank" rel="noopener noreferrer">Token Introspection, RFC 7662 <span class="sr-only">(opens in a new tab)</span></a>.</p>
+    </How>
+
+    <Summary>
+      <ul>
+        <li>OAuth grants API access; OIDC adds an interoperable authentication layer for clients.</li>
+        <li>Use ID tokens for client sign-in, access tokens for APIs, and refresh tokens only at token endpoints.</li>
+        <li>Scopes express requested capabilities; claims carry values. Validate tokens for their issuer, audience, purpose, lifetime, and required permissions.</li>
+        <li>Trust discovery and signing keys only through a configured issuer; signed JWTs are not encrypted.</li>
+      </ul>
+    </Summary>
+  </ContentBody>
+</Content>

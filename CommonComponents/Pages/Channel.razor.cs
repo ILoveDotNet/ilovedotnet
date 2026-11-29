@@ -22,6 +22,7 @@ public class ChannelBase : ComponentBase
     "blazor" => "Blazor tutorial guides for building .NET WebAssembly applications with practical examples and live demos.",
     "web api" => ".NET Core Web API tutorial guides covering authentication, testing, performance, OpenAPI, and production practices.",
     "efcore" => "EF Core tutorial in C# covering Entity Framework Core with SQL Server, LINQ, Code First, migrations, relationships, and practical examples.",
+    "oauth and openid connect" => "Learn OAuth 2.0 and OpenID Connect fundamentals, from sign-in flows and tokens to security and service-to-service access.",
     _ => $"Practical .NET {ContentType} tutorials with live demos, examples, and learning resources for developers."
   };
   protected string BaseUrl => Configuration.GetValue<string>("baseUrl")!;

@@ -137,6 +137,11 @@ public class LazyLoaderService(
           await LoadAssembliesAsync("NugetDemoComponents.wasm");
         }
 
+        if (path.Contains("oauth", StringComparison.OrdinalIgnoreCase))
+        {
+          await LoadAssembliesAsync("OAuthAndOpenIDConnectDemoComponents.wasm");
+        }
+
         if (path.Contains("oops", StringComparison.OrdinalIgnoreCase))
         {
           await LoadAssembliesAsync("OOPSDemoComponents.wasm");

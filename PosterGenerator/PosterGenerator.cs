@@ -181,11 +181,17 @@ public class PosterGenerator(TableOfContents tableOfContents,
 
     var bounds = new SKRect();
     font.MeasureText(upperCaseChannel, out bounds, paint);
+    var availableWidth = PosterWidth - 80f;
+    if (bounds.Width > availableWidth)
+    {
+      font.Size *= availableWidth / bounds.Width;
+      font.MeasureText(upperCaseChannel, out bounds, paint);
+    }
 
-    var x = PosterWidth - bounds.Width - 40;
+    var x = PosterWidth - 40;
     var y = 40 + Math.Abs(bounds.Top);
 
-    canvas.DrawText(upperCaseChannel, x, y, SKTextAlign.Center, font, paint);
+    canvas.DrawText(upperCaseChannel, x, y, SKTextAlign.Right, font, paint);
   }
 
   private void DrawWebsiteBrand(SKCanvas canvas)

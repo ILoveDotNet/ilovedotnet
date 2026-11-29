@@ -4,7 +4,7 @@ public class TableOfContents
 {
   public const int PageSize = 12;
   private readonly TimeProvider _timeProvider;
-  private readonly List<ContentMetaData> _fullContents = new(227);
+  private readonly List<ContentMetaData> _fullContents = new(231);
   private readonly List<AuthorMetaData> _fullAuthors = new(1);
   private readonly List<SponsorMetaData> _fullSponsors = new(1);
 
@@ -100,6 +100,7 @@ public class TableOfContents
     _fullContents.AddRange(new NugetLearningPath().FullContents);
     _fullContents.AddRange(new MLNETLearningPath().FullContents);
     _fullContents.AddRange(new MSBuildLearningPath().FullContents);
+    _fullContents.AddRange(new OAuthAndOpenIDConnectLearningPath().FullContents);
     _fullContents.AddRange(new OOPSLearningPath().FullContents);
     _fullContents.AddRange(new OWASPLearningPath().FullContents);
     _fullContents.AddRange(new PythonLearningPath().FullContents);

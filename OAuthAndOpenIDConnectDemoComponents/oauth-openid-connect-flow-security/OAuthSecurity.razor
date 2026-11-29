@@ -1,0 +1,69 @@
+@page "/blogs/oauth-openid-connect-flow-security"
+@using SharedModels
+@using BaseComponents
+@inherits BasePage
+
+<Content FileName=@nameof(OAuthSecurity)>
+  <ContentBody>
+    <What>
+      <h3>Securing OAuth and OpenID Connect Flows</h3>
+      <p>OAuth and OpenID Connect security depends on binding each redirect, code exchange, token, and session to the transaction that created it. This article explains the distinct jobs of state, nonce, and PKCE, then covers redirect validation, token checks, single sign-on, logout, and revocation.</p>
+    </What>
+
+    <Why>
+      <p>Authorization responses cross a browser, which the client does not fully control. An attacker may try to inject a response from another transaction, intercept a code, or steer a user through an unsafe redirect. A valid-looking callback alone does not prove it belongs to the current sign-in.</p>
+      <p>Likewise, ending one application's session does not automatically end the identity provider's session or invalidate every issued access token. Treating these as one global logout can leave users surprised or leave a copied token usable longer than expected.</p>
+    </Why>
+
+    <How>
+      <h4>Bind each value to its own security check</h4>
+      <CodeSnippet CssClass="language-text">
+  Sign-in request                        Callback / token response
+  ------------------------------------   ---------------------------------
+  state       = browser transaction     compare with saved transaction
+  nonce       = OIDC authentication     compare ID token nonce claim
+  PKCE        = code exchange secret    verifier must match challenge
+
+  Browser callback -- code --&gt; client -- code + verifier --&gt; token endpoint
+      </CodeSnippet>
+      <p><Highlight>state</Highlight> correlates the authorization response with the browser transaction and can provide cross-site request forgery (CSRF) protection. If using state for this purpose, generate an unpredictable, one-time value, bind it to that transaction, compare it on callback, and reject missing, mismatched, or already-consumed values. RFC 9700 also permits relying on supported PKCE, or on OIDC nonce, for CSRF protection; a client may still use state for correlation.</p>
+      <p><Highlight>nonce</Highlight> binds an OIDC ID token to the authentication request. If the client sends an unpredictable nonce, OIDC Core requires the returned ID token's nonce claim to match. Nonce is optional in the authorization code flow. State and nonce serve distinct protocol checks even though either can contribute to CSRF protection.</p>
+      <p><Highlight>PKCE</Highlight> binds the authorization code to the client transaction. Generate a fresh verifier, send its SHA-256 challenge in the authorization request, and present the verifier only at the token endpoint. Prefer the <Highlight>S256</Highlight> method; do not use the plain method where S256 is supported.</p>
+
+      <h4>Constrain redirects and callbacks</h4>
+      <p>Register exact redirect URIs and require exact string comparison as RFC 9700 specifies, with the native-app loopback-port exception defined for localhost redirects. Do not accept a caller-provided arbitrary callback or use a wildcard that lets an attacker redirect codes to an untrusted site.</p>
+      <p>After a successful callback, redirect only to a validated local destination. Avoid open redirect endpoints that accept arbitrary target URLs, because they can turn a trusted application into a step in a phishing or token-leak chain. Native applications should use the redirect patterns specified for native apps rather than inventing a shared secret.</p>
+
+      <h4>Validate tokens for the current recipient</h4>
+      <p>For ID tokens, use trusted issuer metadata and keys, verify the signature using an explicitly allowed algorithm, and check issuer, client audience, expiry, and the nonce when one was sent. When the audience contains multiple values, apply OIDC's authorized-party checks. Do not accept a token just because its JSON payload decodes or its signature is mathematically valid.</p>
+      <p>In code flow, the ID token returned by the token endpoint may omit <Highlight>at_hash</Highlight>. If it is present, OIDC Core says the client may use it to validate the accompanying access token; this is an optional additional check, not a required code-flow validation step. The claim is not a substitute for validating the access token itself.</p>
+      <p>An API validates an access token for the API's own audience, issuer, lifetime, and required permissions. It must not treat an ID token as an access token. For opaque tokens, use authenticated introspection where supported and check that the response establishes both active status and the authorization needed for the API operation.</p>
+      <p>For signed JWTs, retrieve verification keys only from the configured issuer's metadata. Refresh the JWKS cache carefully when a key identifier is unknown, and reject tokens that fail checks after refresh. Key rotation should overlap old and new public keys long enough for valid tokens issued under the old key to expire.</p>
+
+      <h4>Separate application sign-out, provider sign-out, and revocation</h4>
+      <CodeSnippet CssClass="language-text">
+  Sign out of app --&gt; clear the app's session
+                         |
+                         +-- optional provider logout request
+                         |     may end provider browser session
+                         |
+                         +-- separate token revocation request
+                               effect depends on token and API
+      </CodeSnippet>
+      <p>First clear the application's local session and its own session cookie. If product behavior requires ending the provider's browser session too, use the provider's supported OIDC RP-Initiated Logout endpoint from trusted metadata. Where supported, send an <Highlight>id_token_hint</Highlight>, use an exactly registered <Highlight>post_logout_redirect_uri</Highlight>, and use <Highlight>state</Highlight> to correlate the logout response with the request.</p>
+      <p>Federated single sign-on (SSO) means a still-active provider session may sign the user into another relying application without another credential prompt. Logging out of one application does not guarantee that all other applications or the provider session have ended; use supported front-channel or back-channel logout mechanisms when coordinated sign-out is required.</p>
+      <p>Token revocation asks the authorization server to invalidate the presented token and, when applicable, other tokens associated with its grant under the server's policy. This is useful for refresh tokens and server-managed access tokens, but revoking a self-contained JWT cannot force every offline API to learn about it immediately. Keep access-token lifetimes appropriate, use introspection or another revocation-aware design when prompt invalidation matters, and document any caching delay.</p>
+
+      <p>Standards: <a href="https://www.rfc-editor.org/rfc/rfc9700.html" target="_blank" rel="noopener noreferrer">OAuth 2.0 Security Best Current Practice, RFC 9700 <span class="sr-only">(opens in a new tab)</span></a>, <a href="https://www.rfc-editor.org/rfc/rfc7636.html" target="_blank" rel="noopener noreferrer">PKCE, RFC 7636 <span class="sr-only">(opens in a new tab)</span></a>, <a href="https://openid.net/specs/openid-connect-core-1_0.html" target="_blank" rel="noopener noreferrer">OpenID Connect Core 1.0 <span class="sr-only">(opens in a new tab)</span></a>, <a href="https://openid.net/specs/openid-connect-rpinitiated-1_0.html" target="_blank" rel="noopener noreferrer">OpenID Connect RP-Initiated Logout 1.0 <span class="sr-only">(opens in a new tab)</span></a>, <a href="https://www.rfc-editor.org/rfc/rfc7009.html" target="_blank" rel="noopener noreferrer">OAuth 2.0 Token Revocation, RFC 7009 <span class="sr-only">(opens in a new tab)</span></a>, and <a href="https://www.rfc-editor.org/rfc/rfc7662.html" target="_blank" rel="noopener noreferrer">OAuth 2.0 Token Introspection, RFC 7662 <span class="sr-only">(opens in a new tab)</span></a>.</p>
+    </How>
+
+    <Summary>
+      <ul>
+        <li>Use state for callback correlation, nonce for OIDC request binding, and PKCE to protect the code exchange.</li>
+        <li>Require exact redirect URI matching and never redirect to an unchecked destination after callback.</li>
+        <li>Validate each token for its expected issuer, audience, purpose, lifetime, and permissions; treat at_hash validation in code flow as optional.</li>
+        <li>Clear the local session separately from provider logout and token revocation; understand how each API learns that a token was revoked.</li>
+      </ul>
+    </Summary>
+  </ContentBody>
+</Content>

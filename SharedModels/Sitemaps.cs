@@ -24,6 +24,7 @@ public class Sitemaps
       "sitemap-blog-mlnet.xml",
       "sitemap-blog-msbuild.xml",
       "sitemap-blog-nuget.xml",
+      "sitemap-blog-oauth-and-openid-connect.xml",
       "sitemap-blog-oops.xml",
       "sitemap-blog-owasp.xml",
       "sitemap-blog-python.xml",

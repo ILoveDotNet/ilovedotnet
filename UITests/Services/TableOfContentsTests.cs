@@ -95,6 +95,52 @@ public class TableOfContentsTests
     Assert.Equal([tutorials[1]], toc.GetRelatedContents(tutorials[0].Slug));
   }
 
+  [Fact]
+  public void OAuthLearningPath_IsPublishedAsOneOrderedChannel()
+  {
+    var toc = new TableOfContents(new FixedTimeProvider(new DateTimeOffset(2027, 3, 21, 0, 0, 0, TimeSpan.Zero)));
+    var articles = toc.Contents.Where(content => content.Channel == "OAuth and OpenID Connect")
+        .OrderBy(content => content.Order).ToArray();
+
+    Assert.Equal(
+        ["oauth-openid-connect-fundamentals", "oauth-openid-connect-flows",
+         "oauth-openid-connect-flow-security", "oauth-openid-connect-best-practices"],
+        articles.Select(content => content.Slug).ToArray());
+    Assert.Equal(Enumerable.Range(1, 4), articles.Select(content => (int)content.Order));
+    Assert.Equal(
+        [new DateTime(2027, 2, 28, 22, 30, 0, DateTimeKind.Utc),
+         new DateTime(2027, 3, 7, 22, 30, 0, DateTimeKind.Utc),
+         new DateTime(2027, 3, 14, 22, 30, 0, DateTimeKind.Utc),
+         new DateTime(2027, 3, 21, 22, 30, 0, DateTimeKind.Utc)],
+        articles.Select(content => content.ModifiedOn).ToArray());
+    Assert.All(articles, article =>
+    {
+      Assert.Equal(article.ModifiedOn, article.CreatedOn);
+      Assert.Equal("image/icons/oauth-and-openid-connect.webp", article.IconUrl);
+      Assert.Equal($"blogs/{article.Slug}/", article.ContentUrl);
+      Assert.Equal("blogs", article.Type);
+      Assert.Contains(article, toc.GetContentsByChannel("OAuth and OpenID Connect"));
+    });
+  }
+
+  [Theory]
+  [InlineData("2027-02-27T18:29:59Z", 0)]
+  [InlineData("2027-02-27T18:30:00Z", 1)]
+  [InlineData("2027-03-06T18:30:00Z", 2)]
+  [InlineData("2027-03-13T18:30:00Z", 3)]
+  [InlineData("2027-03-20T18:30:00Z", 4)]
+  public void OAuthLearningPath_RespectsWeeklyPublicationDates(string utcNow, int expectedCount)
+  {
+    var clock = new FixedTimeProvider(DateTimeOffset.Parse(utcNow, System.Globalization.CultureInfo.InvariantCulture));
+    var toc = new TableOfContents(clock);
+    var published = toc.Contents.Where(content => content.Channel == "OAuth and OpenID Connect")
+        .OrderBy(content => content.Order).ToArray();
+
+    Assert.Equal(expectedCount, published.Length);
+    Assert.Equal(Enumerable.Range(1, expectedCount), published.Select(content => (int)content.Order));
+    Assert.Equal(expectedCount, toc.SelectedContentTypeTotalCount("OAuth and OpenID Connect"));
+  }
+
   [Theory]
   [InlineData("2027-02-13T18:29:59Z", 0)]
   [InlineData("2027-02-13T18:30:00Z", 1)]

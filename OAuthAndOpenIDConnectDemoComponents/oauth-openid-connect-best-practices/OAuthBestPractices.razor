@@ -1,0 +1,86 @@
+@page "/blogs/oauth-openid-connect-best-practices"
+@using SharedModels
+@using BaseComponents
+@inherits BasePage
+
+<Content FileName=@nameof(OAuthBestPractices)>
+  <ContentBody>
+    <What>
+      <h3>Best Practices for OAuth and OpenID Connect</h3>
+      <p>Secure OAuth and OpenID Connect deployments combine the right grant, narrowly defined authority, safe credential handling, and strict token validation. This article turns current standards guidance into a practical review checklist for teams building browser applications, APIs, native clients, and service integrations.</p>
+    </What>
+
+    <Why>
+      <p>Most OAuth failures come from trust boundaries that an implementation leaves too broad: a redirect accepts an untrusted destination, a token reaches the wrong audience, or a client stores credentials where an attacker can recover them. Small configuration shortcuts can undermine a correctly selected protocol flow.</p>
+      <p>OAuth is a framework for delegated authorization, not a complete application security policy. A valid token does not automatically grant every API operation, and OIDC authentication does not decide the user's local roles or permissions.</p>
+    </Why>
+
+    <How>
+      <h4>Select a current flow and a capable library</h4>
+      <ul>
+        <li>For interactive sign-in, use OIDC authorization code flow with PKCE. Use PKCE for public clients and confidential clients.</li>
+        <li>For service-to-service access without a user, use client credentials or an appropriate workload identity integration.</li>
+        <li>Do not use implicit flow for new clients. Do not use the resource owner password credentials grant: RFC 9700 says it MUST NOT be used because it exposes user passwords to the client and is unsuitable for modern authentication.</li>
+        <li>Prefer a maintained protocol library and provider-supported middleware over custom protocol parsing. Keep its configuration and dependencies updated.</li>
+      </ul>
+      <CodeSnippet CssClass="language-text">
+  User signs in       Service identity       API request
+  ------------------  ---------------------  -------------------------
+  Code + PKCE         Client credentials    Access token for API
+  OIDC ID token       No human identity      Audience + permission check
+      </CodeSnippet>
+      <p>OAuth 2.0 Security Best Current Practice is RFC 9700, a published IETF Best Current Practice. OAuth 2.1 work has been a draft rather than a finalized RFC; anchor implementation decisions in published standards and check the current status before citing any draft as normative.</p>
+
+      <h4>Limit the value and reach of credentials</h4>
+      <ul>
+        <li>Register exact redirect URIs and validate post-login return destinations. Use HTTPS for web endpoints and the standards-based redirect patterns for native applications.</li>
+        <li>Request only the scopes the current feature needs, and have APIs enforce permissions at each operation. Keep access tokens limited to the intended resource and audience.</li>
+        <li>Give access tokens a lifetime appropriate to the risk. Protect refresh tokens as high-value credentials. For public clients, RFC 9700 requires refresh tokens to be sender-constrained or rotated; DPoP and mutual TLS are examples of sender-constraining when supported.</li>
+        <li>Never embed a confidential client secret in a browser bundle or native package. Store server credentials in a managed secret store, restrict access, and rotate them.</li>
+        <li>Do not log authorization codes, access tokens, refresh tokens, client secrets, or full authentication responses. Keep personal claims to the minimum needed.</li>
+      </ul>
+      <p>Public clients cannot keep a shared secret confidential simply by obfuscating it. For service credentials, prefer workload identity or asymmetric client authentication when available and operationally supported. Native loopback redirect URIs are an exception to exact URI matching only for the port as defined by RFC 8252; this does not justify general wildcard callbacks.</p>
+
+      <h4>Validate each response and token at the right boundary</h4>
+      <ul>
+        <li>Generate and verify state for the browser transaction, nonce for the OIDC ID token, and PKCE for the authorization code exchange.</li>
+        <li>Start discovery from a configured issuer, verify the returned issuer, and obtain signing keys only from its trusted metadata.</li>
+        <li>If the client supports multiple authorization servers, bind each transaction to the selected issuer and validate the authorization response issuer using <a href="https://www.rfc-editor.org/rfc/rfc9207.html" target="_blank" rel="noopener noreferrer">RFC 9207 <span class="sr-only">(opens in a new tab)</span></a> or another RFC 9700-approved mix-up defense.</li>
+        <li>For ID tokens, check signature, issuer, client audience, expiry, and the nonce if one was sent; apply OIDC's authorized-party check when there are multiple audiences. For access tokens, check the API's issuer, audience, expiry, token profile/type where specified, and required permission.</li>
+        <li>Use only explicitly permitted signing algorithms. Plan key rotation, refresh cached public keys safely, and reject tokens that remain invalid.</li>
+        <li>For opaque access tokens, authenticate to the introspection endpoint and check active status plus the provider-defined resource/audience binding and permission data. Do not assume every provider returns identical optional introspection claims.</li>
+      </ul>
+      <p>A JWT signature protects integrity, not confidentiality. Do not place secrets in signed-only tokens, and never treat successful decoding as successful validation.</p>
+      <p>OIDC claims can also express authentication context: <Highlight>auth_time</Highlight> records when authentication occurred, <Highlight>acr</Highlight> identifies a provider-defined context, and <Highlight>amr</Highlight> describes authentication methods. Use the OIDC claims request parameter for specific optional or essential claims, and use <Highlight>max_age</Highlight> plus an <Highlight>auth_time</Highlight> check when an action requires recent authentication. Confirm the provider's definitions and whether it can honor the request; an <Highlight>acr</Highlight> value has no universal meaning across providers.</p>
+
+      <h4>Design session and incident behavior</h4>
+      <p>Decide separately how the application clears its local session, how it requests identity-provider logout, and how the authorization server revokes tokens. Use short access-token lifetimes or revocation-aware validation if a stolen token must stop working quickly; account for API caches that can delay revocation.</p>
+      <p>Use secure cookie settings for browser sessions, protect state-changing application endpoints against cross-site request forgery, and review token exposure in browser storage and telemetry. Define what the app does when discovery, token, JWKS, introspection, or logout endpoints are unavailable.</p>
+      <p>Test negative cases as well as successful sign-in: mismatched state or nonce, invalid issuer or audience, expired token, unknown signing key, reused code, unexpected redirect, insufficient scope, and revoked token. These checks turn configuration assumptions into verifiable behavior.</p>
+
+      <h4>Use a deployment review checklist</h4>
+      <CodeSnippet CssClass="language-text">
+  Checkpoint                           Evidence
+  -----------------------------------  -----------------------------------
+  Correct client and grant             User flow or service identity
+  Registered callback                 Exact URI, no open redirect
+  Request binding                     state + nonce + PKCE as applicable
+  Token trust                         issuer + audience + signature/time
+  Least authority                     scopes and API permission checks
+  Credential lifecycle                storage, rotation, expiry, revocation
+  Operational readiness               logs scrubbed, failures tested
+      </CodeSnippet>
+      <p>Standards: <a href="https://www.rfc-editor.org/rfc/rfc9700.html" target="_blank" rel="noopener noreferrer">OAuth 2.0 Security Best Current Practice, RFC 9700 <span class="sr-only">(opens in a new tab)</span></a>, <a href="https://www.rfc-editor.org/rfc/rfc6749.html" target="_blank" rel="noopener noreferrer">OAuth 2.0, RFC 6749 <span class="sr-only">(opens in a new tab)</span></a>, <a href="https://www.rfc-editor.org/rfc/rfc7636.html" target="_blank" rel="noopener noreferrer">PKCE, RFC 7636 <span class="sr-only">(opens in a new tab)</span></a>, <a href="https://openid.net/specs/openid-connect-core-1_0.html" target="_blank" rel="noopener noreferrer">OpenID Connect Core 1.0 <span class="sr-only">(opens in a new tab)</span></a>, <a href="https://openid.net/specs/openid-connect-discovery-1_0.html" target="_blank" rel="noopener noreferrer">OpenID Connect Discovery <span class="sr-only">(opens in a new tab)</span></a>, and <a href="https://www.rfc-editor.org/rfc/rfc8725.html" target="_blank" rel="noopener noreferrer">JWT Best Current Practices, RFC 8725 <span class="sr-only">(opens in a new tab)</span></a>.</p>
+    </How>
+
+    <Summary>
+      <ul>
+        <li>Use authorization code with PKCE for user sign-in, and client credentials only for service identity.</li>
+        <li>Constrain redirect URIs, scopes, audiences, token lifetimes, and credential access.</li>
+        <li>Validate protocol values and tokens at each boundary; do not confuse signed data with encrypted or automatically trusted data.</li>
+        <li>Plan for logout, revocation, key rotation, endpoint outages, and negative-case testing before production.</li>
+        <li>Base security decisions on published standards such as RFC 9700 and OIDC Core, not on an unfinished draft treated as an RFC.</li>
+      </ul>
+    </Summary>
+  </ContentBody>
+</Content>

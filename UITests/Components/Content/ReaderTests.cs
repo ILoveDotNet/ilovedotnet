@@ -147,6 +147,20 @@ public class ReaderTests
   }
 
   [Fact]
+  public void ArticleHeader_UsesExplicitSourcePathWhenProvided()
+  {
+    using var ctx = new BunitContext();
+    var metadata = new OAuthAndOpenIDConnectLearningPath().FullContents[0];
+    var cut = ctx.Render<ContentHeader>(parameters => parameters
+        .Add(component => component.Metadata, metadata)
+        .Add(component => component.FileName, "OAuthFundamentals")
+        .Add(component => component.PublishedCount, 4));
+
+    Assert.Equal("https://github.com/ILoveDotNet/ilovedotnet/blob/main/OAuthAndOpenIDConnectDemoComponents/oauth-openid-connect-fundamentals/OAuthFundamentals.razor",
+        cut.FindAll("a").Single(link => link.TextContent.Contains("Edit on GitHub")).GetAttribute("href"));
+  }
+
+  [Fact]
   public async Task SnippetContext_DescribesTheCodeWithoutBeingIncludedInCopyAsync()
   {
     using var ctx = new BunitContext();
