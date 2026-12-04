@@ -71,7 +71,8 @@
         throw new InvalidDataException("The advertised signing-key URL is not on the demo server.");
 
       using var keys = JsonDocument.Parse(await _http.GetStringAsync(uri));
-      if (!keys.RootElement.TryGetProperty("keys", out var keySet) || keySet.ValueKind != JsonValueKind.Array)
+      if (keys.RootElement.ValueKind != JsonValueKind.Object ||
+          !keys.RootElement.TryGetProperty("keys", out var keySet) || keySet.ValueKind != JsonValueKind.Array)
         throw new InvalidDataException("The signing-key response does not contain a key set.");
 
       var publishedKeys = new List<string>();

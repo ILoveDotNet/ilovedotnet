@@ -18,11 +18,13 @@ public class OAuthDemoTests : BaseTest
     await Expect(demo.GetByRole(AriaRole.Button, new() { Name = "Sign out", Exact = true })).ToBeVisibleAsync();
 
     await demo.GetByRole(AriaRole.Button, new() { Name = "Sign out", Exact = true }).ClickAsync();
-    await Page.WaitForURLAsync(new Regex("/(Account/Logout|blogs/oauth-openid-connect-flows/)"));
-    if (Page.Url.Contains("/Account/Logout", StringComparison.OrdinalIgnoreCase))
-      await Page.GetByRole(AriaRole.Link, new() { Name = "here" }).ClickAsync();
+    var returnLink = Page.GetByRole(AriaRole.Link, new() { Name = "here", Exact = true });
+    var signIn = demo.GetByRole(AriaRole.Button, new() { Name = "Sign in with Duende" });
+    await Expect(returnLink.Or(signIn).First).ToBeVisibleAsync();
+    if (await returnLink.IsVisibleAsync())
+      await returnLink.ClickAsync();
 
     await Expect(Page).ToHaveURLAsync(new Regex("/blogs/oauth-openid-connect-flows/"));
-    await Expect(demo.GetByRole(AriaRole.Button, new() { Name = "Sign in with Duende" })).ToBeVisibleAsync();
+    await Expect(signIn).ToBeVisibleAsync();
   }
 }
