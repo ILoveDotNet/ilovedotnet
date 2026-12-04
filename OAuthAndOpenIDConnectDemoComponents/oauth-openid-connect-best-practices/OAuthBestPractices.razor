@@ -11,6 +11,7 @@
     </What>
 
     <Why>
+      <p>For the calendar app, a practical starting point is to request only calendar-reading access and make sure the API enforces that permission. The same principle applies as the app gains more features.</p>
       <p>Most OAuth failures come from trust boundaries that an implementation leaves too broad: a redirect accepts an untrusted destination, a token reaches the wrong audience, or a client stores credentials where an attacker can recover them. Small configuration shortcuts can undermine a correctly selected protocol flow.</p>
       <p>OAuth is a framework for delegated authorization, not a complete application security policy. A valid token does not automatically grant every API operation, and OIDC authentication does not decide the user's local roles or permissions.</p>
     </Why>
@@ -52,6 +53,11 @@
       </ul>
       <p>A JWT signature protects integrity, not confidentiality. Do not place secrets in signed-only tokens, and never treat successful decoding as successful validation.</p>
       <p>OIDC claims can also express authentication context: <Highlight>auth_time</Highlight> records when authentication occurred, <Highlight>acr</Highlight> identifies a provider-defined context, and <Highlight>amr</Highlight> describes authentication methods. Use the OIDC claims request parameter for specific optional or essential claims, and use <Highlight>max_age</Highlight> plus an <Highlight>auth_time</Highlight> check when an action requires recent authentication. Confirm the provider's definitions and whether it can honor the request; an <Highlight>acr</Highlight> value has no universal meaning across providers.</p>
+
+      <h4>Troubleshoot without exposing credentials</h4>
+      <p>Trace the journey in order: authorization request, callback, token exchange, and API call. Record the stage, time, provider error code, and a safe correlation identifier. Check the trusted issuer and discovery metadata first, then compare the registered callback, requested scopes, and API audience with the application's configuration.</p>
+      <p>For a failed signature check, confirm the permitted algorithm and whether the trusted JWKS contains the signing key. For an API rejection, distinguish an invalid token from insufficient permissions; use the API's error information rather than repeatedly retrying. Review the <a href="/blogs/oauth-openid-connect-flows/">flow examples</a> and <a href="/blogs/oauth-openid-connect-flow-security/">security checks</a> before changing configuration.</p>
+      <p>Browser developer tools and HTTP traces can expose authorization codes, tokens, cookies, secrets, and personal data. Use a controlled test environment, restrict access to captures, and redact sensitive values before sharing them. Never paste real tokens into public decoder sites.</p>
 
       <h4>Design session and incident behavior</h4>
       <p>Decide separately how the application clears its local session, how it requests identity-provider logout, and how the authorization server revokes tokens. Use short access-token lifetimes or revocation-aware validation if a stolen token must stop working quickly; account for API caches that can delay revocation.</p>

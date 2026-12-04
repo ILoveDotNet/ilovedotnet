@@ -1,0 +1,25 @@
+@namespace OAuthAndOpenIDConnectDemoComponents
+@using System.Text
+
+<p>This example shows prepared header and payload values and encodes them into a fictional JWT-shaped string. It does not decode an arbitrary token, use your credentials, or produce a valid signature.</p>
+<button type="button" class="[ rounded bg-indigo-700 px-4 py-2 text-white ]" @onclick="() => _show = !_show">
+  @(_show ? "Hide example" : "Show example")
+</button>
+@if (_show)
+{
+  <div class="[ mt-4 space-y-3 break-all ]" aria-live="polite">
+    <p><strong>Header:</strong> <code>@Header</code></p>
+    <p><strong>Payload:</strong> <code>@Payload</code></p>
+    <p><strong>JWT-shaped value:</strong> <code>@(EncodedHeader + "." + EncodedPayload + ".example-signature")</code></p>
+  </div>
+  <p>The expiry is a Unix timestamp, not proof that this token is valid. Anyone can decode these parts; verification requires a trusted key and checks for issuer, audience, expiry, and intended use.</p>
+}
+
+@code {
+  private const string Header = """{"alg":"RS256","typ":"JWT"}""";
+  private const string Payload = """{"iss":"https://identity.example","aud":"example-api","scope":"reports.read","exp":1893456000}""";
+  private bool _show;
+  private static string EncodedHeader => Encode(Header);
+  private static string EncodedPayload => Encode(Payload);
+  private static string Encode(string value) => Convert.ToBase64String(Encoding.UTF8.GetBytes(value)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+}

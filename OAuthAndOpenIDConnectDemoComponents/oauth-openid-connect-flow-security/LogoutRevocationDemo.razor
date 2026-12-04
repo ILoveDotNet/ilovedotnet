@@ -1,0 +1,31 @@
+@namespace OAuthAndOpenIDConnectDemoComponents
+<p>This simulation tracks an application session, a provider session, and an issued access token separately. Nothing is signed out or revoked for real.</p>
+<dl class="[ space-y-2 ]" aria-live="polite">
+  <div><dt class="[ inline font-semibold ]">Application session:</dt> <dd class="[ inline ]">@(_appSession ? "active" : "ended")</dd></div>
+  <div><dt class="[ inline font-semibold ]">Provider session:</dt> <dd class="[ inline ]">@(_providerSession ? "active" : "ended")</dd></div>
+  <div><dt class="[ inline font-semibold ]">Token at provider:</dt> <dd class="[ inline ]">@(_revoked ? "revoked" : "not revoked")</dd></div>
+  <div><dt class="[ inline font-semibold ]">Example offline API:</dt> <dd class="[ inline ]">@(_expired ? "rejects expired token" : "may still accept the unexpired JWT")</dd></div>
+</dl>
+<div class="[ mt-4 flex flex-wrap gap-3 ]">
+  <button type="button" class="[ rounded border border-indigo-700 px-4 py-2 disabled:opacity-50 ]" disabled="@(!_appSession)" @onclick="() => _appSession = false">End app session</button>
+  <button type="button" class="[ rounded border border-indigo-700 px-4 py-2 disabled:opacity-50 ]" disabled="@(!_providerSession)" @onclick="() => _providerSession = false">End provider session</button>
+  <button type="button" class="[ rounded border border-indigo-700 px-4 py-2 disabled:opacity-50 ]" disabled="@_revoked" @onclick="() => _revoked = true">Revoke token</button>
+  <button type="button" class="[ rounded border border-indigo-700 px-4 py-2 disabled:opacity-50 ]" disabled="@_expired" @onclick="() => _expired = true">Expire token</button>
+  <button type="button" class="[ rounded bg-indigo-700 px-4 py-2 text-white ]" @onclick="Reset">Reset</button>
+</div>
+<p>This example API validates a self-contained JWT offline and has no revocation check. A revocation-aware API may reject it sooner; actual behavior depends on the provider and API.</p>
+
+@code {
+  private bool _appSession = true;
+  private bool _providerSession = true;
+  private bool _revoked;
+  private bool _expired;
+
+  private void Reset()
+  {
+    _appSession = true;
+    _providerSession = true;
+    _revoked = false;
+    _expired = false;
+  }
+}

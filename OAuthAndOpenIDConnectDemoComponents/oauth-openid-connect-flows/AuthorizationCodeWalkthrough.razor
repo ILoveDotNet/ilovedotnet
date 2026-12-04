@@ -1,0 +1,37 @@
+@namespace OAuthAndOpenIDConnectDemoComponents
+<p>This is a simulation: no network requests, credentials, or tokens are created.</p>
+<ol class="[ list-decimal space-y-2 pl-6 ]">
+  @for (var index = 0; index < Steps.Length; index++)
+  {
+    var step = index;
+    <li>
+      <button type="button" class="[ rounded px-2 py-1 text-left underline focus-visible:outline-2 focus-visible:outline-indigo-600 ]"
+              aria-current="@(step == _current ? "step" : null)" @onclick="() => _current = step">
+        @Steps[step].Title
+      </button>
+    </li>
+  }
+</ol>
+<div class="[ mt-4 rounded border border-indigo-200 p-4 dark:border-indigo-800 ]" aria-live="polite">
+  <h5 class="[ font-semibold ]">@Steps[_current].Title</h5>
+  <p>@Steps[_current].Description</p>
+</div>
+<div class="[ mt-4 flex flex-wrap gap-3 ]">
+  <button type="button" class="[ rounded border border-indigo-700 px-4 py-2 disabled:opacity-50 ]" disabled="@(_current == 0)" @onclick="Previous">Previous</button>
+  <button type="button" class="[ rounded bg-indigo-700 px-4 py-2 text-white disabled:opacity-50 ]" disabled="@(_current == Steps.Length - 1)" @onclick="Next">Next</button>
+</div>
+
+@code {
+  private int _current;
+  private static readonly (string Title, string Description)[] Steps =
+  [
+    ("Prepare the request", "The client creates state and a PKCE verifier, then derives a challenge. For OIDC it can also create a nonce."),
+    ("Visit the provider", "The browser carries the authorization request and challenge to the provider. The user signs in and may grant consent."),
+    ("Return to the client", "The provider redirects the browser to the registered callback with a short-lived authorization code and state. The client checks the returned state."),
+    ("Exchange the code", "The client sends the code and original verifier to the token endpoint. The provider checks the verifier against the challenge and, if accepted, returns tokens."),
+    ("Use the result", "The client validates the ID token and any nonce sent. It sends the access token to the intended API, which validates the token and checks permissions.")
+  ];
+
+  private void Previous() => _current--;
+  private void Next() => _current++;
+}

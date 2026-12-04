@@ -1,0 +1,185 @@
+@namespace OAuthAndOpenIDConnectDemoComponents
+@using System.Net.Http.Headers
+@using System.Text
+@using System.Text.Json
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.WebAssembly.Authentication
+@using Microsoft.Extensions.DependencyInjection
+@using Microsoft.JSInterop
+@implements IDisposable
+@inject IServiceProvider Services
+@inject NavigationManager Navigation
+
+<p>This uses the site's existing Duende demo sign-in. Use a demo account, not a real account. Signing in or out affects the site's shared session.</p>
+<p>Token fields are decoded locally and the full token is not displayed. The API button sends the token to Duende's demo API. Decoding is not signature or claim validation; access tokens can also be opaque.</p>
+@if (!OperatingSystem.IsBrowser() || Services.GetService<IAccessTokenProvider>() is null)
+{
+  <p role="status">Live sign-in is available in the web app, not in this host. The simulated walkthrough still works.</p>
+}
+else
+{
+  <div class="[ flex flex-wrap gap-3 ]">
+    <AuthorizeView>
+      <NotAuthorized>
+        <button type="button" class="[ rounded bg-indigo-700 px-4 py-2 text-white ]" @onclick="SignIn">Sign in with Duende</button>
+      </NotAuthorized>
+      <Authorized>
+        <button type="button" class="[ rounded bg-indigo-700 px-4 py-2 text-white ]" @onclick="SignOut">Sign out</button>
+      </Authorized>
+    </AuthorizeView>
+    <button type="button" class="[ rounded border border-indigo-700 px-4 py-2 disabled:opacity-50 ]" disabled="@_busy" @onclick="InspectAsync">Inspect access token</button>
+    <button type="button" class="[ rounded border border-indigo-700 px-4 py-2 disabled:opacity-50 ]" disabled="@_busy" @onclick="CallApiAsync">Call demo API</button>
+  </div>
+  <p role="status" aria-live="polite">@_message</p>
+  @if (_claims is not null)
+  {
+    <dl class="[ space-y-3 break-all ]">
+      @foreach (var claim in _claims)
+      {
+        <div>
+          <dt class="[ font-semibold ]">@claim.Key</dt>
+          <dd>@claim.Value</dd>
+        </div>
+      }
+    </dl>
+  }
+}
+
+@code {
+  private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(15) };
+  private bool _busy;
+  private string? _message;
+  private Dictionary<string, string>? _claims;
+
+  private void SignIn() =>
+    Navigation.NavigateToLogin("authentication/login", new InteractiveRequestOptions { Interaction = InteractionType.SignIn, ReturnUrl = Navigation.Uri });
+
+  private void SignOut() =>
+    Navigation.NavigateToLogout("authentication/logout", Navigation.Uri);
+
+  private async Task<string?> GetTokenAsync()
+  {
+    var authentication = Services.GetRequiredService<AuthenticationStateProvider>();
+    var state = await authentication.GetAuthenticationStateAsync().WaitAsync(TimeSpan.FromSeconds(15));
+    if (state.User.Identity?.IsAuthenticated != true)
+    {
+      _message = "No demo session is active. Sign in with a demo account and try again.";
+      return null;
+    }
+
+    var provider = Services.GetRequiredService<IAccessTokenProvider>();
+    var result = await provider.RequestAccessToken().AsTask().WaitAsync(TimeSpan.FromSeconds(15));
+    if (result.TryGetToken(out var token))
+      return token.Value;
+
+    _message = "No access token is available. Sign in with the demo account and try again.";
+    return null;
+  }
+
+  private async Task InspectAsync()
+  {
+    _busy = true;
+    _claims = null;
+    _message = "Getting the access token…";
+    try
+    {
+      var token = await GetTokenAsync();
+      if (token is null)
+        return;
+
+      var parts = token.Split('.');
+      if (parts.Length != 3)
+      {
+        _message = "This access token is not a readable three-part JWT. Opaque tokens cannot be inspected this way.";
+        return;
+      }
+
+      using var header = ParsePart(parts[0]);
+      using var payload = ParsePart(parts[1]);
+      _claims = new();
+      AddClaim(_claims, header.RootElement, "alg", "Header: algorithm");
+      AddClaim(_claims, header.RootElement, "kid", "Header: key ID");
+      AddClaim(_claims, payload.RootElement, "iss", "Issuer");
+      AddClaim(_claims, payload.RootElement, "aud", "Audience");
+      AddClaim(_claims, payload.RootElement, "exp", "Expiry (Unix time)");
+      AddClaim(_claims, payload.RootElement, "scope", "Granted scopes");
+      AddClaim(_claims, payload.RootElement, "client_id", "Client ID");
+      _message = "Decoded locally, not validated. The API must validate this token for itself.";
+    }
+    catch (FormatException)
+    {
+      _message = "The access token is not a readable JWT.";
+    }
+    catch (JsonException)
+    {
+      _message = "The access token does not contain readable JSON.";
+    }
+    catch (JSException)
+    {
+      _message = "The authentication service could not provide a token. Sign in again or try later.";
+    }
+    catch (TimeoutException)
+    {
+      _message = "The authentication service did not respond in time. Sign in again or try later.";
+    }
+    finally
+    {
+      _busy = false;
+    }
+  }
+
+  private async Task CallApiAsync()
+  {
+    _busy = true;
+    _claims = null;
+    _message = "Calling the demo API…";
+    try
+    {
+      var token = await GetTokenAsync();
+      if (token is null)
+        return;
+
+      using var request = new HttpRequestMessage(HttpMethod.Get, "https://demo.duendesoftware.com/api/test");
+      request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+      using var response = await _http.SendAsync(request);
+      _message = response.IsSuccessStatusCode
+        ? $"The demo API accepted the request (HTTP {(int)response.StatusCode})."
+        : $"The demo API returned HTTP {(int)response.StatusCode}. Check the token's expiry, audience, and permissions before retrying.";
+    }
+    catch (HttpRequestException)
+    {
+      _message = "The demo API could not be reached. Check your connection or try again later.";
+    }
+    catch (TaskCanceledException)
+    {
+      _message = "The demo API did not respond in time. Try again later.";
+    }
+    catch (JSException)
+    {
+      _message = "The authentication service could not provide a token. Sign in again or try later.";
+    }
+    catch (TimeoutException)
+    {
+      _message = "The authentication service did not respond in time. Sign in again or try later.";
+    }
+    finally
+    {
+      _busy = false;
+    }
+  }
+
+  private static JsonDocument ParsePart(string part)
+  {
+    var base64 = part.Replace('-', '+').Replace('_', '/');
+    base64 = base64.PadRight(base64.Length + (4 - base64.Length % 4) % 4, '=');
+    return JsonDocument.Parse(Encoding.UTF8.GetString(Convert.FromBase64String(base64)));
+  }
+
+  private static void AddClaim(Dictionary<string, string> claims, JsonElement json, string name, string label)
+  {
+    if (json.ValueKind == JsonValueKind.Object && json.TryGetProperty(name, out var value))
+      claims[label] = value.ValueKind == JsonValueKind.String ? value.GetString()! : value.GetRawText();
+  }
+
+  public void Dispose() => _http.Dispose();
+}
