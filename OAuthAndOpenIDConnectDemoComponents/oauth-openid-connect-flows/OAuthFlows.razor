@@ -17,6 +17,7 @@
 
     <How>
       <h4>Use authorization code with PKCE for user sign-in</h4>
+      <p>Return to the calendar app: it sends the user to the provider, receives a code after sign-in, and exchanges that code for tokens. It then uses an access token intended for the calendar API to read meetings on the user's behalf.</p>
       <p>For an interactive OIDC sign-in, use the authorization code flow with Proof Key for Code Exchange (PKCE). PKCE binds the authorization code to the client instance that started the request; it works for public clients and adds protection for confidential clients as well.</p>
       <CodeSnippet CssClass="language-text">
   Client                 Browser                Provider
@@ -48,6 +49,11 @@
       <DemoSnippet Title="Sign in and explore an access token">
         <DuendeTokenDemo />
       </DemoSnippet>
+      <p>If the demo token is a JWT with a <Highlight>kid</Highlight> header, compare its key ID with the live signing keys in the <a href="/blogs/oauth-openid-connect-fundamentals/">discovery demo</a>. A match identifies a candidate key, not a validated token: a verifier still needs a trusted issuer, an allowed algorithm, signature verification, and the relevant claim checks. Keys may rotate, and opaque tokens cannot be inspected this way.</p>
+
+      <h4>Choose where the client runs</h4>
+      <p>In a browser-based calendar app, the browser is the public client: it exchanges the code and sends the access token to the API. Tokens held by the browser can be exposed to malicious script, and a client secret shipped in its code is not secret. Minimize token exposure and protect the app against script injection.</p>
+      <p>In a backend-for-frontend design, the server handles the token exchange, keeps tokens server-side, and calls the API. The browser sends the app a session cookie instead of an API token. A backend can protect a client credential, but its session cookie still needs secure settings and protection against CSRF; the server must enforce permissions for each request.</p>
 
       <h4>Handle refresh tokens as high-value credentials</h4>
       <p>A refresh token is issued only when the authorization server's policy and grant permit it; do not assume every code-flow response contains one. Send it only to the token endpoint, store it with protection appropriate to the client type, and never send it to the API. For public clients, RFC 9700 requires refresh tokens to be sender-constrained or protected with rotation. With rotation, replace the old token atomically with the new one and treat reuse/replay responses according to the provider's recovery guidance. Client-credentials responses generally should not include refresh tokens; the service requests another access token when needed.</p>
@@ -107,6 +113,16 @@
   Browser receives access token     Avoid implicit for new deployments
       </CodeSnippet>
       <p>Use a maintained OIDC/OAuth client library to generate and correlate protocol parameters, process callbacks, and validate tokens. The diagram describes the protocol exchange, not a recommendation to assemble raw token requests by hand.</p>
+
+      <h4>Check your understanding</h4>
+      <details>
+        <summary>Someone intercepts the calendar app's authorization code. What does PKCE add?</summary>
+        <p>The token endpoint requires the original verifier as well as the code. The intercepted code alone is not enough to complete that exchange.</p>
+      </details>
+      <details>
+        <summary>The calendar API returns 403 for a valid token missing its read permission. Should the app keep refreshing it?</summary>
+        <p>No. Check the granted scope and the API's policy; a refresh does not automatically grant the missing permission. The API's documented responses determine the actual diagnosis.</p>
+      </details>
 
       <p>Standards: <a href="https://www.rfc-editor.org/rfc/rfc6749.html" target="_blank" rel="noopener noreferrer">OAuth 2.0, RFC 6749 <span class="sr-only">(opens in a new tab)</span></a>, <a href="https://www.rfc-editor.org/rfc/rfc7636.html" target="_blank" rel="noopener noreferrer">PKCE, RFC 7636 <span class="sr-only">(opens in a new tab)</span></a>, <a href="https://www.rfc-editor.org/rfc/rfc9700.html" target="_blank" rel="noopener noreferrer">OAuth 2.0 Security Best Current Practice, RFC 9700 <span class="sr-only">(opens in a new tab)</span></a>, and <a href="https://openid.net/specs/openid-connect-core-1_0.html" target="_blank" rel="noopener noreferrer">OpenID Connect Core 1.0 <span class="sr-only">(opens in a new tab)</span></a>.</p>
     </How>

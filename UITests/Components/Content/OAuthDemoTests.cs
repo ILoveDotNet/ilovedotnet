@@ -33,6 +33,8 @@ public class OAuthDemoTests
   {
     using var ctx = new BunitContext();
     var demo = ctx.Render<FictionalJwtDemo>();
+    Assert.Contains("prepared header and payload", demo.Markup);
+    Assert.Contains("does not decode an arbitrary token", demo.Markup);
     demo.Find("button").Click();
     Assert.Contains("example-api", demo.Markup);
     Assert.Contains("not proof that this token is valid", demo.Markup);
