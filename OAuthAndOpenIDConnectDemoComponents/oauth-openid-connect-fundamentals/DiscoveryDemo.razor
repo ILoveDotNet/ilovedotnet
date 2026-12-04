@@ -1,0 +1,123 @@
+@namespace OAuthAndOpenIDConnectDemoComponents
+@using System.Text.Json
+@implements IDisposable
+
+<p>Explore fictional metadata offline, or read public metadata from Duende's demo server. No sign-in or token is needed.</p>
+<div class="[ flex flex-wrap gap-3 ]">
+  <button type="button" class="[ rounded border border-indigo-700 px-4 py-2 disabled:opacity-50 ]" disabled="@_loading" @onclick="ShowSample">Show fictional metadata</button>
+  <button type="button" class="[ rounded bg-indigo-700 px-4 py-2 text-white disabled:opacity-50 ]" disabled="@_loading" @onclick="LoadAsync">
+    @(_loading ? "Loading metadata…" : "Load live discovery and signing keys")
+  </button>
+</div>
+<p role="status" aria-live="polite">@_message</p>
+@if (_metadata is not null)
+{
+  <dl class="[ space-y-3 break-all ]">
+    @foreach (var entry in _metadata)
+    {
+      <div>
+        <dt class="[ font-semibold ]">@entry.Key</dt>
+        <dd>@entry.Value</dd>
+      </div>
+    }
+  </dl>
+  <p>Published signing keys: @_keys.Count. The keys are public; their presence alone does not validate a token.</p>
+  <ul class="[ list-disc pl-6 ]">
+    @foreach (var key in _keys)
+    {
+      <li class="[ break-all ]">@key</li>
+    }
+  </ul>
+}
+
+@code {
+  private const string Issuer = "https://demo.duendesoftware.com";
+  private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(15) };
+  private bool _loading;
+  private string? _message;
+  private Dictionary<string, string>? _metadata;
+  private List<string> _keys = [];
+
+  private void ShowSample()
+  {
+    _metadata = new()
+    {
+      ["issuer"] = "https://identity.example",
+      ["authorization_endpoint"] = "https://identity.example/authorize",
+      ["token_endpoint"] = "https://identity.example/token",
+      ["userinfo_endpoint"] = "https://identity.example/userinfo",
+      ["jwks_uri"] = "https://identity.example/keys"
+    };
+    _keys = ["Key ID: example-key; type: RSA"];
+    _message = "Fictional example; no network request was made.";
+  }
+
+  private async Task LoadAsync()
+  {
+    _loading = true;
+    _metadata = null;
+    _message = "Loading public metadata…";
+    try
+    {
+      using var discovery = JsonDocument.Parse(await _http.GetStringAsync($"{Issuer}/.well-known/openid-configuration"));
+      var root = discovery.RootElement;
+      var issuer = GetString(root, "issuer");
+      if (issuer != Issuer)
+        throw new InvalidDataException("The discovery issuer did not match the configured demo issuer.");
+
+      var jwksUri = GetString(root, "jwks_uri");
+      if (!Uri.TryCreate(jwksUri, UriKind.Absolute, out var uri) ||
+          uri.Scheme != Uri.UriSchemeHttps || uri.Host != "demo.duendesoftware.com" || !uri.IsDefaultPort)
+        throw new InvalidDataException("The advertised signing-key URL is not on the demo server.");
+
+      using var keys = JsonDocument.Parse(await _http.GetStringAsync(uri));
+      if (!keys.RootElement.TryGetProperty("keys", out var keySet) || keySet.ValueKind != JsonValueKind.Array)
+        throw new InvalidDataException("The signing-key response does not contain a key set.");
+
+      var publishedKeys = new List<string>();
+      foreach (var key in keySet.EnumerateArray())
+      {
+        var type = GetString(key, "kty");
+        var id = key.TryGetProperty("kid", out var kid) && kid.ValueKind == JsonValueKind.String ? kid.GetString() : "(not provided)";
+        publishedKeys.Add($"Key ID: {id}; type: {type}");
+      }
+      _keys = publishedKeys;
+      _metadata = new()
+      {
+        ["issuer"] = issuer,
+        ["authorization_endpoint"] = GetString(root, "authorization_endpoint"),
+        ["token_endpoint"] = GetString(root, "token_endpoint"),
+        ["userinfo_endpoint"] = GetString(root, "userinfo_endpoint"),
+        ["jwks_uri"] = jwksUri
+      };
+      _message = "Metadata loaded from the demo server.";
+    }
+    catch (HttpRequestException)
+    {
+      _message = "Could not reach the demo server. Check your connection or try again later.";
+    }
+    catch (TaskCanceledException)
+    {
+      _message = "The demo server did not respond in time. Try again later.";
+    }
+    catch (JsonException)
+    {
+      _message = "The demo server returned invalid JSON. Try again later.";
+    }
+    catch (InvalidDataException ex)
+    {
+      _message = ex.Message;
+    }
+    finally
+    {
+      _loading = false;
+    }
+  }
+
+  private static string GetString(JsonElement element, string name) =>
+    element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String && !string.IsNullOrEmpty(value.GetString())
+      ? value.GetString()!
+      : throw new InvalidDataException($"The demo metadata is missing {name}.");
+
+  public void Dispose() => _http.Dispose();
+}

@@ -1,0 +1,35 @@
+@namespace OAuthAndOpenIDConnectDemoComponents
+<p>This simulated API requires a valid token, the <code>invoices.read</code> scope, and an <code>accounting</code> role. No real API is called.</p>
+<div class="[ space-y-3 ]">
+  <label class="[ block ]">
+    Token
+    <select class="[ ml-2 rounded border border-gray-500 bg-white p-2 text-black dark:bg-stone-800 dark:text-white ]" @bind="_token">
+      <option value="missing">Missing</option>
+      <option value="invalid">Invalid or expired</option>
+      <option value="valid">Valid for this API</option>
+    </select>
+  </label>
+  <label class="[ block ]"><input type="checkbox" @bind="_hasScope" /> Has invoices.read scope</label>
+  <label class="[ block ]"><input type="checkbox" @bind="_hasRole" /> Has accounting role</label>
+  <button type="button" class="[ rounded bg-indigo-700 px-4 py-2 text-white ]" @onclick="Evaluate">Send simulated request</button>
+</div>
+@if (_result is not null)
+{
+  <p role="status" class="[ mt-4 ]">@_result</p>
+}
+<p>These are typical responses, not a rule for every API. A 403 does not mean that refreshing the same grant will add missing permissions.</p>
+
+@code {
+  private string _token = "valid";
+  private bool _hasScope = true;
+  private bool _hasRole = true;
+  private string? _result;
+
+  private void Evaluate() => _result = _token switch
+  {
+    "missing" => "401 Unauthorized: the request has no token.",
+    "invalid" => "401 Unauthorized: the token failed validation.",
+    _ when !_hasScope || !_hasRole => "403 Forbidden: the token is valid, but the required scope or role is missing.",
+    _ => "200 OK: the token and both permissions meet this API's example policy."
+  };
+}

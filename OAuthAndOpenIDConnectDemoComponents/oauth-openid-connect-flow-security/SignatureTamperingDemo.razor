@@ -1,0 +1,28 @@
+@namespace OAuthAndOpenIDConnectDemoComponents
+@using System.Security.Cryptography
+@using System.Text
+
+<p>A fictional issuer signs a JWT with an example-only shared key. The key is visible in this demo, so this is not a secure token or a production validation implementation.</p>
+<p><strong>Current claims:</strong> <code>@CurrentPayload</code></p>
+<p><strong>Token:</strong> <code class="[ break-all ]">@CurrentToken</code></p>
+<p role="status"><strong>Signature check:</strong> @(SignatureMatches ? "matches the original token" : "fails for the changed token")</p>
+<div class="[ flex flex-wrap gap-3 ]">
+  <button type="button" class="[ rounded bg-indigo-700 px-4 py-2 text-white ]" disabled="@_tampered" @onclick="() => _tampered = true">Change read to write</button>
+  <button type="button" class="[ rounded border border-indigo-700 px-4 py-2 disabled:opacity-50 ]" disabled="@(!_tampered)" @onclick="() => _tampered = false">Restore original</button>
+</div>
+<p>Changing the claims breaks the check against the original signature. A real verifier must also trust the key and validate the token's issuer, audience, lifetime, and purpose.</p>
+
+@code {
+  private const string Header = """{"alg":"HS256","typ":"JWT"}""";
+  private const string OriginalPayload = """{"scope":"read"}""";
+  private const string ChangedPayload = """{"scope":"write"}""";
+  private static readonly byte[] Key = Encoding.UTF8.GetBytes("example-key-not-a-secret");
+  private readonly byte[] _signature = Sign(SigningInput(OriginalPayload));
+  private bool _tampered;
+  private string CurrentPayload => _tampered ? ChangedPayload : OriginalPayload;
+  private string CurrentToken => $"{SigningInput(CurrentPayload)}.{Encode(_signature)}";
+  private bool SignatureMatches => CryptographicOperations.FixedTimeEquals(_signature, Sign(SigningInput(CurrentPayload)));
+  private static string SigningInput(string payload) => $"{Encode(Encoding.UTF8.GetBytes(Header))}.{Encode(Encoding.UTF8.GetBytes(payload))}";
+  private static byte[] Sign(string message) => HMACSHA256.HashData(Key, Encoding.UTF8.GetBytes(message));
+  private static string Encode(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+}

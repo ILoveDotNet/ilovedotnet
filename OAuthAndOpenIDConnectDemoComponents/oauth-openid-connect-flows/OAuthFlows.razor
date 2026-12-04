@@ -19,31 +19,49 @@
       <h4>Use authorization code with PKCE for user sign-in</h4>
       <p>For an interactive OIDC sign-in, use the authorization code flow with Proof Key for Code Exchange (PKCE). PKCE binds the authorization code to the client instance that started the request; it works for public clients and adds protection for confidential clients as well.</p>
       <CodeSnippet CssClass="language-text">
-  Client                 Browser                 Provider
-    |                        |                        |
-    | create state, nonce,   |                        |
-    | verifier + challenge   |                        |
-    |-- start authorization -&gt;|                        |
-    |                        |-- request: response -----&gt;|
-    |                        |   type = code,          |
-    |                        |   state, nonce,         |
-    |                        |   challenge             |
-    |                        |                        | authenticate user
-    |                        |&lt;-- redirect: code + ----|
-    |                        |    state                |
-    |&lt;-- callback -----------|                        |
-    | verify state           |                        |
-    |-- code + verifier (token request) -------------&gt;|
-    |&lt;-- ID token + access token; refresh if issued --|
-    | validate ID token and nonce, if sent            |
+  Client                 Browser                Provider
+    |                       |                       |
+    |-- sign-in redirect --&gt;|-- authorization -----&gt;|
+    |                       |   request             | authenticate user
+    |                       |&lt;-- redirect ----------|
+    |&lt;-- callback: code + state                     |
+    | verify state          |                       |
+    |-- token request: code + verifier ------------&gt;|
+    |&lt;-- ID + access tokens; refresh if issued -----|
+    | validate ID token and nonce, if sent          |
       </CodeSnippet>
+      <p>The browser carries the authorization request and callback: this is the <Highlight>front channel</Highlight>. The token request is a separate HTTPS request made by the client to the token endpoint. For a server-side client it is server-to-server; a single-page app makes its own request from the browser, subject to provider support. The authorization server never sends the verifier in the browser redirect.</p>
       <p>The client generates an unpredictable <Highlight>state</Highlight> value for this browser transaction, a high-entropy PKCE verifier, and an OIDC <Highlight>nonce</Highlight> if it uses nonce binding. It sends the SHA-256-derived <Highlight>code_challenge</Highlight> with the authorization request, along with its client ID, <Highlight>response_type=code</Highlight>, the registered redirect URI, and the required scopes. The <Highlight>openid</Highlight> scope requests OIDC sign-in. RFC 9700 requires public clients to use PKCE and recommends it for confidential clients; use the <Highlight>S256</Highlight> method.</p>
+      <CodeSnippet CssClass="language-text">
+  Authorization request     client_id, redirect_uri, scope, response_type
+                            state, nonce (if used), code_challenge
+  Browser callback           code, state (if sent)
+  Token request             code, redirect_uri, code_verifier
+  Token response            access token, ID token, optional refresh token
+      </CodeSnippet>
       <p>The browser carries the authorization request to the provider, where the user signs in and may be asked for consent. The challenge is safe to send at this stage; the verifier stays with the client until the token request. A client secret cannot provide this protection to an app whose distributed code can be inspected.</p>
       <p>The provider authenticates the user and redirects the browser to the registered callback with a short-lived, single-use authorization code and the original state. The client checks state when it uses state for transaction correlation, then sends the code and original PKCE verifier to the token endpoint, along with the same redirect URI when one was included in the authorization request. The provider issues tokens only if the verifier matches the earlier challenge. OIDC nonce is optional in code flow; if sent, it must be included in and match the validated ID token. RFC 9700 permits CSRF protection to rely on supported PKCE or, for OIDC, nonce, though libraries commonly use state as well.</p>
       <p>The client validates the returned ID token before creating an application session. If the client is confidential, it also authenticates at the token endpoint using a registered method; a public client must not pretend that a hard-coded secret embedded in its app is confidential.</p>
+      <DemoSnippet Title="Walk through authorization code with PKCE">
+        <AuthorizationCodeWalkthrough />
+      </DemoSnippet>
+      <DemoSnippet Title="Sign in and explore an access token">
+        <DuendeTokenDemo />
+      </DemoSnippet>
 
       <h4>Handle refresh tokens as high-value credentials</h4>
       <p>A refresh token is issued only when the authorization server's policy and grant permit it; do not assume every code-flow response contains one. Send it only to the token endpoint, store it with protection appropriate to the client type, and never send it to the API. For public clients, RFC 9700 requires refresh tokens to be sender-constrained or protected with rotation. With rotation, replace the old token atomically with the new one and treat reuse/replay responses according to the provider's recovery guidance. Client-credentials responses generally should not include refresh tokens; the service requests another access token when needed.</p>
+      <p>In OIDC, requesting <Highlight>offline_access</Highlight> asks for access when the user is not present; provider policy and consent requirements still apply, so it is not a guarantee of a refresh token. Refresh-token issuance can also be provider-specific in other contexts.</p>
+      <p>A client can refresh shortly before access-token expiry, or react to an expired-token response and retry when safe. Do not refresh on every <Highlight>401</Highlight>: a wrong audience or invalid signature needs a different fix, and retrying an operation requires care if it could have side effects. If refresh fails because the credential expired or was revoked, start a new sign-in as appropriate. Rotation can expose reuse of an old token, but it cannot prevent an attacker from using a stolen current token first.</p>
+      <CodeSnippet CssClass="language-text">
+  Access token nearing expiry
+       |
+       v
+  Client -- refresh token --&gt; Token endpoint
+       &lt;-- new access token (+ replacement refresh token, if issued)
+       |
+       +-- refresh rejected --&gt; sign in again when appropriate
+      </CodeSnippet>
 
       <h4>Choose the client credentials grant for a service identity</h4>
       <p>Use <Highlight>client_credentials</Highlight> when a backend service calls an API as itself and no end-user is involved. The service authenticates to the token endpoint, requests the narrow scopes it needs, and presents the resulting access token to the API.</p>
@@ -58,6 +76,22 @@
   Authority: worker identity, not a signed-in human
       </CodeSnippet>
       <p>Protect the service credential with an appropriate secret store or use a stronger supported client-authentication method such as a private key or workload identity. Do not use this grant to impersonate an end user; use a user-delegated flow when the API call must carry a user's consent or identity.</p>
+      <p>One application can use both grants for different work: a user-delegated token for a person's request and a separate service token for a scheduled task. The API must apply the right policy to each caller rather than assume that both tokens represent a person.</p>
+
+      <h4>Read API failures in context</h4>
+      <p>A bearer access token is normally sent in the <Highlight>Authorization</Highlight> header. The API first validates the token for itself, then checks whether the caller can perform the requested operation. For example, an API might require both an invoice-reading scope and an accounting role. A valid token with that scope but without the role still fails the API's policy.</p>
+      <CodeSnippet CssClass="language-text">
+  Request + access token --&gt; [API]
+                               |
+                               +-- malformed request ---------&gt; 400
+                               +-- missing or invalid token --&gt; 401
+                               +-- insufficient permission --&gt; 403
+                               +-- allowed -------------------&gt; response
+      </CodeSnippet>
+      <p>These are common outcomes, not a universal mapping for every API. Inspect the API's documented error response and <Highlight>WWW-Authenticate</Highlight> challenge when present. For example, an expired token may call for renewal; a valid token missing a permission requires a change to the grant or policy, not repeated refresh attempts.</p>
+      <DemoSnippet Title="Try an API authorization policy">
+        <ApiAuthorizationDemo />
+      </DemoSnippet>
 
       <h4>Retire implicit flow for new designs</h4>
       <p>The implicit grant returns an access token directly from the authorization endpoint through the browser. This front-channel delivery increases exposure to token leakage and injection. RFC 9700 recommends using the authorization code response type instead of response types that issue access tokens at the authorization endpoint; this is a best-current-practice recommendation, not a blanket normative prohibition. Code flow with PKCE is the safer choice for modern public clients.</p>
@@ -81,7 +115,7 @@
       <ul>
         <li>Use authorization code with PKCE for interactive sign-in, including public clients.</li>
         <li>Use client credentials only when a service calls an API as itself without a user.</li>
-        <li>Correlate the browser request with state, bind the OIDC response with nonce, and validate the ID token before establishing a session.</li>
+        <li>Correlate the browser request with state, validate the ID token and any nonce sent, then establish a session.</li>
         <li>Avoid implicit flow in new designs; use a maintained protocol library instead of hand-building the exchange.</li>
       </ul>
     </Summary>
