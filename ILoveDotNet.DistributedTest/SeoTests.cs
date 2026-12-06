@@ -123,6 +123,30 @@ public class SeoTests(AppFixture fixture) : DistributedPageTest
     await SeoTestHelpers.GotoSuccessfulPageAsync(Page, WebBaseUrl, "sponsor/");
     await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Help developers learn. Put your brand in the conversation." })).ToBeVisibleAsync();
     await Expect(Page.Locator("nav[aria-label='Breadcrumb']")).ToBeVisibleAsync();
+    await SeoTestHelpers.AssertCanonicalMetadataAsync(Page, "sponsor/");
+  }
+
+  [Fact]
+  public async Task CanonicalMetadata_WaitsForNavigationUpdateAsync()
+  {
+    var expected = SeoTestHelpers.ExpectedUrl(SeoTestHelpers.GetExpectedCanonicalBaseUrl(), "sponsor/");
+    await Page.SetContentAsync("""
+        <html><head>
+          <title>SEO test</title>
+          <meta name="description" content="A description long enough to satisfy the SEO metadata validation.">
+          <link rel="canonical" href="https://example.com/">
+          <link rel="alternate" hreflang="en">
+          <link rel="alternate" hreflang="x-default">
+        </head><body></body></html>
+        """);
+    await Page.EvaluateAsync("""
+        expected => {
+          document.querySelectorAll("link[rel='alternate']").forEach(link => link.setAttribute("href", expected));
+          setTimeout(() => document.querySelector("link[rel='canonical']").setAttribute("href", expected), 500);
+        }
+        """, expected);
+
+    Assert.Equal(expected, await SeoTestHelpers.AssertCanonicalMetadataAsync(Page, "sponsor/"));
   }
 
   [Fact]
