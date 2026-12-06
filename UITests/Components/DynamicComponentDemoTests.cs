@@ -1,4 +1,4 @@
-using BlazorDemoComponents;
+﻿using BlazorDemoComponents;
 using Microsoft.AspNetCore.Components;
 
 namespace UITests.Components;
