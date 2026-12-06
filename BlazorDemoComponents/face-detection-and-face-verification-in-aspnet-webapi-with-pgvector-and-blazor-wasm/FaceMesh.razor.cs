@@ -128,9 +128,9 @@ public partial class FaceMesh : IAsyncDisposable
 
   public async ValueTask DisposeAsync()
   {
-    if (_jsModule != null)
+    try
     {
-      try
+      if (_jsModule != null)
       {
         if (_initialized)
         {
@@ -139,9 +139,9 @@ public partial class FaceMesh : IAsyncDisposable
         }
         await _jsModule.DisposeAsync();
       }
-      catch (JSException exception) { Logger.LogWarning(exception, "Unable to dispose face mesh interop"); }
     }
-    _dotNetRef?.Dispose();
+    catch (JSException exception) { Logger.LogWarning(exception, "Unable to dispose face mesh interop"); }
+    finally { _dotNetRef?.Dispose(); }
   }
 
   [JSInvokable]
