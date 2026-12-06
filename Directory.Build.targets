@@ -14,8 +14,6 @@
     <!-- Generation state belongs to each calling project/configuration,
          unlike the shared generator binaries above. -->
     <ContentGenerationState>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'content-generation'))</ContentGenerationState>
-    <!-- A new UTC day rechecks posters whose scheduled metadata is now eligible. -->
-    <_PosterGenerationDate>$([System.DateTime]::UtcNow.ToString('yyyy-MM-dd'))</_PosterGenerationDate>
     <!-- NormalizePath avoids trailing backslashes escaping closing quotes
          when these paths are passed to Windows command-line tools. -->
     <SitemapXmlFullPath Condition="'$(SitemapXmlFilePath)' != ''">$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(SitemapXmlFilePath)'))</SitemapXmlFullPath>
@@ -24,7 +22,7 @@
     <ContentGeneratorProperties>Configuration=Debug;Platform=AnyCPU;TargetFramework=$(ContentGeneratorTargetFramework);BuildScope=ContentGenerators</ContentGeneratorProperties>
     <!-- Caller MAUI/WASM/publish settings must not retarget console tools;
          output overrides must not redirect DLLs away from the paths above. -->
-    <ContentGeneratorRemoveProperties>TargetFrameworks;RuntimeIdentifier;RuntimeIdentifiers;SelfContained;PublishAot;PublishTrimmed;WasmBuildingForNestedPublish;WasmBuildNative;GHPages;BuildProjectReferences;OutputPath;BaseOutputPath;OutDir;ContentGenerationChannel;SitemapXmlFilePath;PosterOutputPath;RSSFeedXmlFilePath;_PosterGenerationDate</ContentGeneratorRemoveProperties>
+    <ContentGeneratorRemoveProperties>TargetFrameworks;RuntimeIdentifier;RuntimeIdentifiers;SelfContained;PublishAot;PublishTrimmed;WasmBuildingForNestedPublish;WasmBuildNative;GHPages;BuildProjectReferences;OutputPath;BaseOutputPath;OutDir;ContentGenerationChannel;SitemapXmlFilePath;PosterOutputPath;RSSFeedXmlFilePath</ContentGeneratorRemoveProperties>
   </PropertyGroup>
 
   <ItemGroup>
@@ -53,7 +51,7 @@
                        Condition="'$(ContentGenerationChannel)' != 'Channel'" />
     <ChannelModelInput Include="@(ContentModelInput)" Condition="'$(ContentGenerationChannel)' == 'Channel'" />
     <SitemapInput Include="@(ChannelModelInput);@(ContentBuildInput);$(MSBuildProjectFullPath);$(ContentGeneratorRoot)SitemapGenerator\*.cs;$(ContentGeneratorRoot)SitemapGenerator\SitemapGenerator.csproj" />
-    <PosterInput Include="@(ChannelModelInput);@(ContentBuildInput);$(MSBuildProjectFullPath);$(ContentGeneratorRoot)PosterGenerator\*.cs;$(ContentGeneratorRoot)PosterGenerator\PosterGenerator.csproj" />
+    <PosterInput Include="@(ChannelModelInput);@(ContentBuildInput);$(MSBuildProjectFullPath);$(ContentGeneratorRoot)PosterGenerator\*.cs;$(ContentGeneratorRoot)PosterGenerator\PosterGenerator.csproj;$(ContentGeneratorRoot)PosterGenerator\poster-baseline.json" />
   </ItemGroup>
 
   <!-- Run before incremental checks: inventories detect added/removed inputs
@@ -64,12 +62,13 @@
     <WriteLinesToFile File="$(ContentGenerationState)sitemap.inputs" Lines="@(SitemapInput->'%(FullPath)');$(ContentGenerationChannel);$(SitemapXmlFilePath)"
                       Overwrite="true" WriteOnlyWhenDifferent="true" />
     <Delete Files="$(ContentGenerationState)sitemap.stamp" Condition="!Exists('$(SitemapXmlFilePath)')" />
-    <WriteLinesToFile File="$(ContentGenerationState)poster.inputs" Lines="@(PosterInput->'%(FullPath)');$(ContentGenerationChannel);$(PosterOutputPath);$(_PosterGenerationDate)"
+    <WriteLinesToFile File="$(ContentGenerationState)poster.inputs" Lines="@(PosterInput->'%(FullPath)');$(ContentGenerationChannel);$(PosterOutputPath)"
                       Overwrite="true" WriteOnlyWhenDifferent="true" Condition="'$(PosterOutputPath)' != ''" />
     <ReadLinesFromFile File="$(ContentGenerationState)poster.outputs" Condition="Exists('$(ContentGenerationState)poster.outputs')">
       <Output TaskParameter="Lines" ItemName="PosterOutput" />
     </ReadLinesFromFile>
     <Delete Files="$(ContentGenerationState)poster.stamp" Condition="'$(PosterOutputPath)' != '' And !Exists('$(ContentGenerationState)poster.outputs')" />
+    <Delete Files="$(ContentGenerationState)poster.stamp" Condition="'$(PosterOutputPath)' != '' And !Exists('$(ContentGenerationState)poster.state')" />
     <Delete Files="$(ContentGenerationState)poster.stamp" Condition="'@(PosterOutput)' != '' And !Exists('%(PosterOutput.Identity)')" />
   </Target>
 
@@ -91,10 +90,10 @@
   <Target Name="GeneratePoster" BeforeTargets="PreBuildEvent"
           Condition="'$(Configuration)' != 'Release' And '$(ContentGenerationChannel)' != '' And '$(PosterOutputPath)' != ''"
           DependsOnTargets="PrepareChannelGeneration"
-          Inputs="@(PosterInput);$(ContentGenerationState)poster.inputs;$(ContentGenerationState)poster.outputs;@(PosterOutput)"
+          Inputs="@(PosterInput);$(ContentGenerationState)poster.inputs;$(ContentGenerationState)poster.outputs;$(ContentGenerationState)poster.state;@(PosterOutput)"
           Outputs="$(ContentGenerationState)poster.stamp">
     <CallTarget Targets="BuildContentGenerators" />
-    <Exec Command="dotnet &quot;$(PosterGeneratorAssembly)&quot; -o &quot;$(PosterFullPath)&quot; --channel &quot;$(ContentGenerationChannel)&quot; --inventory &quot;$(ContentGenerationState)poster.outputs&quot;" />
+    <Exec Command="dotnet &quot;$(PosterGeneratorAssembly)&quot; -o &quot;$(PosterFullPath)&quot; --channel &quot;$(ContentGenerationChannel)&quot; --inventory &quot;$(ContentGenerationState)poster.outputs&quot; --state &quot;$(ContentGenerationState)poster.state&quot;" />
     <ReadLinesFromFile File="$(ContentGenerationState)poster.outputs">
       <Output TaskParameter="Lines" ItemName="GeneratedPosterOutput" />
     </ReadLinesFromFile>
