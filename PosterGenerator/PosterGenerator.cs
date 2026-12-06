@@ -1,12 +1,22 @@
 ﻿using SkiaSharp;
 using SharedModels;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace PosterGenerator;
 
 public class PosterGenerator(TableOfContents tableOfContents,
                              string channel,
-                             string outputPath)
+                             string outputPath,
+                             string? statePath = null)
 {
+  // Advance only when the poster design changes, not when cache/build logic changes.
+  private const string RendererVersion = "1";
+  private const string FingerprintFormat = "1:";
+  private static readonly Dictionary<string, string> Baseline = ReadBaseline();
+
   // Poster dimensions optimized for social sharing
   private const int PosterWidth = 1200;
   private const int PosterHeight = 630;
@@ -27,13 +37,25 @@ public class PosterGenerator(TableOfContents tableOfContents,
 
     // Ensure output directory exists
     Directory.CreateDirectory(outputPath);
+    var previousState = statePath is not null && File.Exists(statePath)
+      ? JsonSerializer.Deserialize(File.ReadAllText(statePath), PosterStateJsonContext.Default.DictionaryStringString)
+        ?? throw new InvalidDataException($"Invalid poster state: {statePath}")
+      : new Dictionary<string, string>();
+    var currentState = new Dictionary<string, string>();
 
     foreach (var content in channelContents)
     {
       var posterPath = Path.Combine(outputPath, $"{content.Slug}.png");
+      var fingerprint = GetFingerprint(content);
+      currentState.Add(content.Slug, fingerprint);
+      if (!previousState.TryGetValue(content.Slug, out var previousFingerprint) ||
+          !previousFingerprint.StartsWith(FingerprintFormat, StringComparison.Ordinal))
+      {
+        Baseline.TryGetValue(content.Slug, out previousFingerprint);
+      }
 
-      // Skip if poster already exists and content hasn't been modified
-      if (ShouldSkipGeneration(posterPath, content))
+      if (File.Exists(posterPath) && File.Exists(Path.ChangeExtension(posterPath, ".webp")) &&
+          previousFingerprint == fingerprint)
       {
         Console.WriteLine($"Skipping {content.Slug} - poster up to date");
         continue;
@@ -48,6 +70,16 @@ public class PosterGenerator(TableOfContents tableOfContents,
       {
         Console.Error.WriteLine($"Error generating poster for {content.Slug}: {ex.Message}");
         throw;
+      }
+    }
+
+    if (statePath is not null)
+    {
+      var state = JsonSerializer.Serialize(currentState, PosterStateJsonContext.Default.DictionaryStringString);
+      if (!File.Exists(statePath) || File.ReadAllText(statePath) != state)
+      {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(statePath))!);
+        File.WriteAllText(statePath, state);
       }
     }
 
@@ -67,24 +99,19 @@ public class PosterGenerator(TableOfContents tableOfContents,
     File.WriteAllLines(path, outputs);
   }
 
-  private static bool ShouldSkipGeneration(string posterPath, ContentMetaData content)
+  private static string GetFingerprint(ContentMetaData content)
   {
-    var webpPath = Path.ChangeExtension(posterPath, ".webp");
+    var input = $"{RendererVersion}:{typeof(SKImage).Assembly.GetName().Version}:" +
+      $"{content.Title.Length}:{content.Title}{content.Channel.Length}:{content.Channel}";
+    return FingerprintFormat + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(input)));
+  }
 
-    // Check if both PNG and WebP files exist
-    if (!File.Exists(posterPath) || !File.Exists(webpPath))
-      return false;
-
-    // ModifiedOn also schedules content, so a future date does not mean the posters are stale.
-    if (content.ModifiedOn.Date > DateTime.UtcNow.Date)
-      return true;
-
-    // Check if both files are up to date
-    var pngLastWrite = File.GetLastWriteTimeUtc(posterPath);
-    var webpLastWrite = File.GetLastWriteTimeUtc(webpPath);
-    var earliestFileTime = pngLastWrite < webpLastWrite ? pngLastWrite : webpLastWrite;
-
-    return earliestFileTime >= content.ModifiedOn;
+  private static Dictionary<string, string> ReadBaseline()
+  {
+    using var stream = typeof(PosterGenerator).Assembly.GetManifestResourceStream("PosterGenerator.PosterBaseline.json")
+      ?? throw new InvalidDataException("The poster baseline resource is missing.");
+    return JsonSerializer.Deserialize(stream, PosterStateJsonContext.Default.DictionaryStringString)
+      ?? throw new InvalidDataException("The poster baseline resource is invalid.");
   }
 
   private void GeneratePoster(ContentMetaData content, string outputPath)
@@ -295,3 +322,7 @@ public class PosterGenerator(TableOfContents tableOfContents,
   }
 
 }
+
+[JsonSourceGenerationOptions(WriteIndented = true)]
+[JsonSerializable(typeof(Dictionary<string, string>))]
+internal partial class PosterStateJsonContext : JsonSerializerContext;

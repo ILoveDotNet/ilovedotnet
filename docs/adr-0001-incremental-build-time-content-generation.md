@@ -69,6 +69,19 @@ repeat forever even after successful processing.
 Asset inclusion is separate from generation: skipped targets must not exclude
 existing generated files from the application.
 
+Poster freshness is tracked separately in `obj` using fingerprints of title,
+channel, a stable renderer version, and the SkiaSharp version. Publication dates and
+image timestamps do not determine whether a poster needs rendering. Date-only
+metadata edits leave existing posters untouched; title changes are detected even
+without advancing `ModifiedOn`. Missing PNG/WebP files are regenerated. A missing
+state file uses the embedded `PosterGenerator\poster-baseline.json` snapshot of
+existing poster inputs instead of repainting every image. Changed inputs and new
+articles still render. The snapshot must describe the associated committed
+posters, not blindly accept unrendered title changes. When committing updated
+posters, their corresponding baseline entries can be copied from `poster.state`.
+Advance `RendererVersion` when changing the poster design; ordinary recompilation
+must not invalidate all posters.
+
 ### Share and isolate generator builds
 
 Generators use the shared `BuildScope=ContentGenerators`, Debug configuration,
@@ -119,8 +132,8 @@ not used as CI cache substitutes for generation.
 - Generate CSS only in Release, as before.
 - Preserve the RSS nested-publish guard.
 - Preserve chat's existing daily UTC publication cutoff.
-- Invalidate poster inputs once per UTC calendar day to preserve scheduled
-  metadata behavior. Do not normalize existing publication rules to a new clock.
+- Keep article publication rules unchanged. Poster generation covers all
+  articles, including scheduled ones, without a daily publication-date trigger.
 - Keep native WASM compilation, the C demo and prerendering enabled.
 
 The sitemap namespace comparison was also corrected so unchanged namespaced
