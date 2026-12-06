@@ -135,7 +135,8 @@
             </li>
             <li>
                 When the user select's a choice from dropdown, we can get the component type in the <Highlight>@@onchange</Highlight> event 
-                using event args as <Highlight>type = Type.GetType($"BlazorDemoComponents.{eventArgs.Value}");</Highlight>.
+                from a static registry of component types. This avoids resolving a type name at runtime. The
+                <Highlight>DynamicDependency</Highlight> attributes preserve the constructors and public properties needed by the renderer when trimming.
             </li>
             <li>
                 Now <Highlight>&lt;DynamicComponent&gt;</Highlight> will render the selected component and pass the parameters using 
@@ -149,6 +150,13 @@
         </ol>
 
         <CodeSnippet CssClass="language-razor">
+@@using System.Diagnostics.CodeAnalysis
+
+@@attribute [UnconditionalSuppressMessage(
+    "Trimming",
+    "IL2111",
+    Justification = "DynamicComponent parameter dispatch reflects over its annotated Type setter; the component types are statically rooted in the registry below.")]
+
 &lt;select @@onchange="RenderComponent"&gt;
     &lt;option&gt;Select&lt;/option&gt;
     &lt;option value="@@(nameof(TextboxComponent))"&gt;Text Box&lt;/option&gt;
@@ -170,6 +178,7 @@
             new ComponentMetadata
             {
                 Name = "Text Box",
+                ComponentType = typeof(TextboxComponent),
                 Parameters = new() { { "Label", "Text Box" } }
             }
         },
@@ -178,6 +187,7 @@
             new ComponentMetadata
             {
                 Name = "Check Box",
+                ComponentType = typeof(CheckboxComponent),
                 Parameters = new() { { "Label", "Check Box" } }
             }
         },
@@ -186,19 +196,27 @@
             new ComponentMetadata
             {
                 Name = "Radio Button",
+                ComponentType = typeof(RadiobuttonComponent),
                 Parameters = new() { { "Label", "Radio Button" } }
             }
         }
     };
 
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicProperties, typeof(TextboxComponent))]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicProperties, typeof(CheckboxComponent))]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicProperties, typeof(RadiobuttonComponent))]
     public void RenderComponent(ChangeEventArgs eventArgs)
     {
-        type = Type.GetType($"BlazorDemoComponents.{eventArgs.Value}");
+        type = eventArgs.Value is string componentName
+            &amp;&amp; components.TryGetValue(componentName, out var component)
+                ? component.ComponentType
+                : null;
     }
 
     public class ComponentMetadata
     {
         public string? Name { get; set; }
+        public Type ComponentType { get; set; } = default!;
         public Dictionary&lt;string, object&gt; Parameters { get; set; } = 
             new Dictionary&lt;string, object&gt;();
     }
