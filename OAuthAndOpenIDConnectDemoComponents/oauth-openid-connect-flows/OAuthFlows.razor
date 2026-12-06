@@ -55,6 +55,17 @@
       <p>In a browser-based calendar app, the browser is the public client: it exchanges the code and sends the access token to the API. Tokens held by the browser can be exposed to malicious script, and a client secret shipped in its code is not secret. Minimize token exposure and protect the app against script injection.</p>
       <p>In a backend-for-frontend design, the server handles the token exchange, keeps tokens server-side, and calls the API. The browser sends the app a session cookie instead of an API token. A backend can protect a client credential, but its session cookie still needs secure settings and protection against CSRF; the server must enforce permissions for each request.</p>
 
+      <h4>Sign in from a native app</h4>
+      <p>A mobile or desktop app opens the system browser, or a browser-provided authentication tab, for sign-in rather than collecting the password in an embedded web view. The user authenticates with the provider; the app does not receive the password.</p>
+      <CodeSnippet CssClass="language-text">
+  Native app -- authorization request + PKCE challenge --&gt; System browser
+  System browser -- sign-in and consent ------------------&gt; Provider
+  Provider -- code via registered redirect --&gt; Browser --&gt; Native app
+  Native app -- code + PKCE verifier ---------------------&gt; Token endpoint
+  Native app &lt;-- tokens ----------------------------------- Token endpoint
+      </CodeSnippet>
+      <p>The callback can use a platform-claimed HTTPS link or another redirect method supported by the platform and provider; desktop apps can also use a loopback redirect. The app validates the response and exchanges the code with its PKCE verifier. It is a public client, so an embedded client secret cannot prove its identity.</p>
+
       <h4>Handle refresh tokens as high-value credentials</h4>
       <p>A refresh token is issued only when the authorization server's policy and grant permit it; do not assume every code-flow response contains one. Send it only to the token endpoint, store it with protection appropriate to the client type, and never send it to the API. For public clients, RFC 9700 requires refresh tokens to be sender-constrained or protected with rotation. With rotation, replace the old token atomically with the new one and treat reuse/replay responses according to the provider's recovery guidance. Client-credentials responses generally should not include refresh tokens; the service requests another access token when needed.</p>
       <p>In OIDC, requesting <Highlight>offline_access</Highlight> asks for access when the user is not present; provider policy and consent requirements still apply, so it is not a guarantee of a refresh token. Refresh-token issuance can also be provider-specific in other contexts.</p>
@@ -124,7 +135,7 @@
         <p>No. Check the granted scope and the API's policy; a refresh does not automatically grant the missing permission. The API's documented responses determine the actual diagnosis.</p>
       </details>
 
-      <p>Standards: <a href="https://www.rfc-editor.org/rfc/rfc6749.html" target="_blank" rel="noopener noreferrer">OAuth 2.0, RFC 6749 <span class="sr-only">(opens in a new tab)</span></a>, <a href="https://www.rfc-editor.org/rfc/rfc7636.html" target="_blank" rel="noopener noreferrer">PKCE, RFC 7636 <span class="sr-only">(opens in a new tab)</span></a>, <a href="https://www.rfc-editor.org/rfc/rfc9700.html" target="_blank" rel="noopener noreferrer">OAuth 2.0 Security Best Current Practice, RFC 9700 <span class="sr-only">(opens in a new tab)</span></a>, and <a href="https://openid.net/specs/openid-connect-core-1_0.html" target="_blank" rel="noopener noreferrer">OpenID Connect Core 1.0 <span class="sr-only">(opens in a new tab)</span></a>.</p>
+      <p>Standards: <a href="https://www.rfc-editor.org/rfc/rfc6749.html" target="_blank" rel="noopener noreferrer">OAuth 2.0, RFC 6749 <span class="sr-only">(opens in a new tab)</span></a>, <a href="https://www.rfc-editor.org/rfc/rfc7636.html" target="_blank" rel="noopener noreferrer">PKCE, RFC 7636 <span class="sr-only">(opens in a new tab)</span></a>, <a href="https://www.rfc-editor.org/rfc/rfc8252.html" target="_blank" rel="noopener noreferrer">OAuth 2.0 for Native Apps, RFC 8252 <span class="sr-only">(opens in a new tab)</span></a>, <a href="https://www.rfc-editor.org/rfc/rfc9700.html" target="_blank" rel="noopener noreferrer">OAuth 2.0 Security Best Current Practice, RFC 9700 <span class="sr-only">(opens in a new tab)</span></a>, and <a href="https://openid.net/specs/openid-connect-core-1_0.html" target="_blank" rel="noopener noreferrer">OpenID Connect Core 1.0 <span class="sr-only">(opens in a new tab)</span></a>.</p>
     </How>
 
     <Summary>

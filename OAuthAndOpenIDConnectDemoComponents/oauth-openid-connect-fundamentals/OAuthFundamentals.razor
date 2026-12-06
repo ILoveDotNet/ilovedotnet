@@ -81,6 +81,8 @@
   Access token ------------------------------------&gt; API
       </CodeSnippet>
       <p>An <Highlight>ID token</Highlight> is an OIDC assertion about an authentication event, intended for the client identified by its audience. An <Highlight>access token</Highlight> represents authority for a resource server; it can be an opaque string or a structured token. A <Highlight>refresh token</Highlight> is a credential the client presents to the token endpoint to request new tokens, not a credential to send to an API.</p>
+      <p>A <Highlight>bearer</Highlight> access token works like a key: anyone who obtains it can potentially use it without proving they are the original recipient. Protect it in transit and storage. Other token types can require proof of possession in addition to the token.</p>
+      <p>The access token is meant for the API, not the client. Even if it looks like a JWT, the client should treat it as opaque and avoid depending on its claims or format. Use the token response for details such as its lifetime and granted scope, and use the ID token or UserInfo for user identity.</p>
       <p>Never use an ID token as an API bearer token. The API must validate an access token against its own issuer, audience, lifetime, and authorization requirements.</p>
 
       <h4>Read scopes and claims in context</h4>
@@ -88,6 +90,7 @@
       <p>A <Highlight>claim</Highlight> is a named statement about a subject or token, such as <Highlight>sub</Highlight> (subject identifier), <Highlight>iss</Highlight> (issuer), <Highlight>aud</Highlight> (audience), or <Highlight>exp</Highlight> (expiry time). Scopes express requested access; claims carry values. Providers may represent granted permissions in access-token claims, but the API must follow its issuer's contract and check the permission required for each operation.</p>
       <p>Consider a calendar client requesting <Highlight>calendar.read</Highlight>: that scope asks for an API capability, not the user's name. A claim such as <Highlight>email</Highlight> supplies a value about the user instead. The authorization server can grant fewer permissions than requested, and a requested claim may be unavailable, so applications should inspect the actual result rather than assume the request succeeded in full.</p>
       <p>The OIDC <Highlight>UserInfo</Highlight> endpoint returns claims about the authenticated user when called with an access token. The client must verify that the returned <Highlight>sub</Highlight> matches the subject in the validated ID token before associating those claims with that sign-in.</p>
+      <p>An ID token reflects claims at the time it was issued. UserInfo can provide more recent profile information, depending on the provider and its data sources; it is not a guarantee of immediately updated claims or permissions.</p>
       <h4>Understand opaque tokens and signed JWTs</h4>
       <p>An opaque token has no standardized, client-readable structure. A resource server can validate it through a protected introspection request to the authorization server and evaluate the returned metadata, including whether the token is active.</p>
       <p>A JWT represents claims in a compact format that may be signed, encrypted, or neither. A signature detects changes and can be verified; it does not encrypt the claims. An unsecured JWT uses the <Highlight>alg=none</Highlight> header value and has no signature, so do not accept it where a signed token is required. OIDC ID tokens must be signed, with a narrow Core exception for a code-flow client that explicitly registered for <Highlight>alg=none</Highlight> when no ID token is returned from the authorization endpoint; ordinary deployments should reject unsecured ID tokens. Allow only algorithms configured for the trusted issuer, and do not put secrets or unnecessary personal data in a signed-only JWT.</p>
@@ -104,6 +107,22 @@
                                                        |-- validate claims and purpose
       </CodeSnippet>
       <p>With a symmetric signature, the issuer and verifiers share a secret, so every verifier capable of checking a token could also create one. With an asymmetric signature, the issuer signs with a private key and publishes corresponding public keys for verification. RSA and elliptic-curve (EC) signature algorithms are asymmetric families; select algorithms from trusted provider configuration rather than accepting an algorithm chosen by the token.</p>
+      <details>
+        <summary>Optional: compare RSA and EC signatures</summary>
+        <p>A key type and a signing algorithm are different choices. RSA keys can be used with either the RS256 or PS256 signing scheme; ES256 uses an EC key on the P-256 curve. Each example uses SHA-256 to hash the signed input.</p>
+        <CodeSnippet CssClass="language-text">
+  Key generation                       Signing and verification
+  --------------                       ------------------------
+  Secure randomness --&gt; RSA key pair --&gt; RS256: private key + input --&gt; signature
+                         |              PS256: private key + input + salt --&gt; signature
+                         +-- public key + input + signature --&gt; verify
+
+  Secure randomness --&gt; EC key pair ---&gt; ES256: private key + input + nonce --&gt; signature
+                         +-- public key + input + signature --&gt; verify
+        </CodeSnippet>
+        <p>RS256 uses RSA with PKCS#1 v1.5 signing: the same key and input produce the same signature. PS256 uses RSA-PSS, which adds a randomly generated salt, so signatures for the same key and input normally differ. Both can be verified with the corresponding RSA public key and the right algorithm.</p>
+        <p>ES256 uses ECDSA. Its per-signature nonce is different from the OIDC sign-in nonce: it must remain secret and must not be reused across different messages with the same key, or the private key can be exposed. Some implementations derive it deterministically instead of generating fresh randomness. Let a maintained cryptographic library handle key generation and signing rather than constructing these values yourself.</p>
+      </details>
       <p>For either asymmetric family, the private key stays with the issuer. A valid signature establishes integrity under the key used; it identifies a trusted issuer only when the verifier has securely bound that key to the configured issuer.</p>
       <p>Obtain public keys from the trusted issuer's JWKS endpoint. A sound rotation plan publishes a new public key before signing with it and retains old verification keys long enough for previously issued tokens to expire. A verifier may refresh a cached key set for an unknown key identifier, but should rate-limit refreshes and reject tokens that still fail validation.</p>
       <p>For a signed JWT, verify the signature and then check the expected issuer, audience, expiry, not-before time when present, token purpose/type, and any required claims. OIDC clients validate ID tokens for themselves; APIs validate access tokens for themselves. With opaque-token introspection, the API must establish that the token is active for that resource and has the required authority, using the audience/resource and scope fields or equivalent binding defined by the provider. Introspection response fields beyond <Highlight>active</Highlight> are not guaranteed to be identical across providers.</p>
