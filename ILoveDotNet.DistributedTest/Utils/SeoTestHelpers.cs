@@ -28,6 +28,8 @@ public static class SeoTestHelpers
     await GetRequiredTitleAsync(page);
     var description = await GetRequiredAttributeAsync(page, "meta[name='description']", "content");
     Assert.InRange(description.Length, 50, 320);
+    await Assertions.Expect(page.Locator("link[rel='canonical']"))
+        .ToHaveAttributeAsync("href", ExpectedUrl(GetExpectedCanonicalBaseUrl(), path));
     var canonical = await GetRequiredAttributeAsync(page, "link[rel='canonical']", "href");
     AssertCanonicalUrl(canonical, GetExpectedCanonicalBaseUrl(), path);
     foreach (var hreflang in new[] { "en", "x-default" })
