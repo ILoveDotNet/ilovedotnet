@@ -1,4 +1,4 @@
-FROM mcr.microsoft.com/dotnet/sdk:7.0-alpine AS build-env
+FROM mcr.microsoft.com/dotnet/sdk:11.0-alpine AS build-env
 RUN apk add nodejs
 RUN apk add npm
 WORKDIR /app
