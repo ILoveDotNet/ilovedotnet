@@ -7,6 +7,7 @@
   <ContentBody>
     <What>
       <h3>OAuth and OpenID Connect Fundamentals</h3>
+      <p>Imagine a calendar app that shows your meetings from a separate calendar service. Instead of asking for your calendar password, the app sends you to the service's provider to sign in and approve read-only access. The app can then call the calendar API with an access token; the provider may also tell the app who signed in.</p>
       <p>OAuth 2.0 lets an application obtain limited access to an API on behalf of a user or as itself. OpenID Connect (OIDC) adds a standard way to authenticate a user and communicate that result to an application. This article maps the participants, tokens, claims, and trust checks developers need to distinguish the two protocols.</p>
     </What>
 
@@ -32,8 +33,40 @@
 
       <h4>Discover endpoints from a trusted issuer</h4>
       <p>Configure the provider's <Highlight>issuer</Highlight> as trusted application configuration. OIDC Discovery publishes metadata such as the authorization, token, UserInfo, and JSON Web Key Set (JWKS) endpoints. OAuth Authorization Server Metadata provides a related discovery standard for OAuth deployments.</p>
+      <p>For an OIDC issuer such as <Highlight>https://identity.example.com/tenant</Highlight>, the discovery document is found by appending <Highlight>/.well-known/openid-configuration</Highlight> to the issuer URL. If the issuer ends in a slash, remove that slash before appending the path. A client library can read the public JSON document to discover endpoint locations and supported capabilities; do not assume the provider uses fixed endpoint paths.</p>
+      <CodeSnippet CssClass="language-text">
+  Configured issuer: https://identity.example.com/tenant
+           |
+           v
+  https://identity.example.com/tenant/.well-known/openid-configuration
+           |
+           +-- issuer                   expected provider identity
+           +-- authorization_endpoint   browser sign-in and authorization
+           +-- token_endpoint           code or refresh token exchange
+           +-- userinfo_endpoint        user claims, using an access token
+           +-- jwks_uri                 public keys for signature verification
+      </CodeSnippet>
+      <p>The document can also describe supported scopes, response types, and signing algorithms. UserInfo metadata and extension endpoints such as <Highlight>revocation_endpoint</Highlight>, <Highlight>introspection_endpoint</Highlight>, and <Highlight>end_session_endpoint</Highlight> may not be advertised by every provider. OIDC session management may advertise <Highlight>check_session_iframe</Highlight> when supported. Use the metadata values that are available rather than inventing endpoint URLs.</p>
+      <p>OIDC discovery and OAuth authorization-server metadata are related but use different well-known URL rules when an issuer contains a path. Use the appropriate discovery mechanism for the protocol instead of substituting one URL for the other.</p>
       <p>Fetch metadata over HTTPS and verify that its issuer identifier matches the configured issuer. Discovery helps the client learn the provider's supported endpoints and capabilities; it does not make an arbitrary issuer supplied by a request trustworthy.</p>
+      <DemoSnippet Title="Explore public discovery metadata">
+        <DiscoveryDemo />
+      </DemoSnippet>
       <p>For example, a calendar application can let a company identity provider handle sign-in without receiving the employee's password. The provider reports who authenticated; the calendar application still decides which calendars that person may open. When linking a local account, use the validated issuer and subject together: a subject identifier alone is not necessarily unique across providers.</p>
+
+      <h4>Understand federated sign-in</h4>
+      <p>An organization can also let its own provider delegate authentication to an external provider. The application still trusts its configured provider, which validates the external result and issues its own tokens. The external provider and the application's provider are separate trust boundaries.</p>
+      <CodeSnippet CssClass="language-text">
+  [Application] -- sign-in --&gt; [Organization provider]
+                                      |
+                                      +-- sign-in --&gt; [External provider]
+                                      |                    |
+                                      |&lt;-- identity result-+
+                                      |
+  [Application] &lt;-- organization's tokens
+      </CodeSnippet>
+      <p>The organization may map the external identity to a local account and apply its own permissions. Do not automatically link accounts solely because their email addresses match: email can change, and an address alone is not proof that two identities belong to the same person. Use the validated external issuer and subject and an explicit, secure account-linking policy.</p>
+      <p>Providers can be managed services, self-hosted products, or frameworks your team operates. Compare their security features, operational responsibility, cost, and supported standards. <a href="https://openid.net/certification/" target="_blank" rel="noopener noreferrer">OpenID certification <span class="sr-only">(opens in a new tab)</span></a> gives evidence of conformance for a tested implementation and profile; it does not guarantee that your configuration or deployment is secure.</p>
 
       <h4>Keep the three token purposes separate</h4>
       <CodeSnippet CssClass="language-text">
@@ -48,6 +81,8 @@
   Access token ------------------------------------&gt; API
       </CodeSnippet>
       <p>An <Highlight>ID token</Highlight> is an OIDC assertion about an authentication event, intended for the client identified by its audience. An <Highlight>access token</Highlight> represents authority for a resource server; it can be an opaque string or a structured token. A <Highlight>refresh token</Highlight> is a credential the client presents to the token endpoint to request new tokens, not a credential to send to an API.</p>
+      <p>A <Highlight>bearer</Highlight> access token works like a key: anyone who obtains it can potentially use it without proving they are the original recipient. Protect it in transit and storage. Other token types can require proof of possession in addition to the token.</p>
+      <p>The access token is meant for the API, not the client. Even if it looks like a JWT, the client should treat it as opaque and avoid depending on its claims or format. Use the token response for details such as its lifetime and granted scope, and use the ID token or UserInfo for user identity.</p>
       <p>Never use an ID token as an API bearer token. The API must validate an access token against its own issuer, audience, lifetime, and authorization requirements.</p>
 
       <h4>Read scopes and claims in context</h4>
@@ -55,12 +90,14 @@
       <p>A <Highlight>claim</Highlight> is a named statement about a subject or token, such as <Highlight>sub</Highlight> (subject identifier), <Highlight>iss</Highlight> (issuer), <Highlight>aud</Highlight> (audience), or <Highlight>exp</Highlight> (expiry time). Scopes express requested access; claims carry values. Providers may represent granted permissions in access-token claims, but the API must follow its issuer's contract and check the permission required for each operation.</p>
       <p>Consider a calendar client requesting <Highlight>calendar.read</Highlight>: that scope asks for an API capability, not the user's name. A claim such as <Highlight>email</Highlight> supplies a value about the user instead. The authorization server can grant fewer permissions than requested, and a requested claim may be unavailable, so applications should inspect the actual result rather than assume the request succeeded in full.</p>
       <p>The OIDC <Highlight>UserInfo</Highlight> endpoint returns claims about the authenticated user when called with an access token. The client must verify that the returned <Highlight>sub</Highlight> matches the subject in the validated ID token before associating those claims with that sign-in.</p>
-      <p>For more specific identity requirements, OIDC defines claims such as <Highlight>auth_time</Highlight> (when the user authenticated), <Highlight>acr</Highlight> (the authentication context), and <Highlight>amr</Highlight> (the methods used). A client can request individual claims with the <Highlight>claims</Highlight> request parameter and mark a claim essential. That signals importance, but does not guarantee every ordinary claim will be available: check the returned claims and enforce the application's requirement. An essential <Highlight>acr</Highlight> request can require an authentication context the provider may be unable to meet. Use <Highlight>max_age</Highlight> when recent authentication is required, then check <Highlight>auth_time</Highlight>; do not treat an <Highlight>acr</Highlight> value as a universal assurance scale unless the provider defines its meaning.</p>
-
+      <p>An ID token reflects claims at the time it was issued. UserInfo can provide more recent profile information, depending on the provider and its data sources; it is not a guarantee of immediately updated claims or permissions.</p>
       <h4>Understand opaque tokens and signed JWTs</h4>
       <p>An opaque token has no standardized, client-readable structure. A resource server can validate it through a protected introspection request to the authorization server and evaluate the returned metadata, including whether the token is active.</p>
       <p>A JWT represents claims in a compact format that may be signed, encrypted, or neither. A signature detects changes and can be verified; it does not encrypt the claims. An unsecured JWT uses the <Highlight>alg=none</Highlight> header value and has no signature, so do not accept it where a signed token is required. OIDC ID tokens must be signed, with a narrow Core exception for a code-flow client that explicitly registered for <Highlight>alg=none</Highlight> when no ID token is returned from the authorization endpoint; ordinary deployments should reject unsecured ID tokens. Allow only algorithms configured for the trusted issuer, and do not put secrets or unnecessary personal data in a signed-only JWT.</p>
       <p>A common signed JWT has three base64url-encoded parts separated by dots: a header, a claims payload, and a signature. The header identifies the signing algorithm and may include a key identifier; neither the header nor the payload is confidential merely because it is encoded. The signature covers the encoded header and payload, so changing a claim causes verification to fail.</p>
+      <DemoSnippet Title="Explore a fictional JWT">
+        <FictionalJwtDemo />
+      </DemoSnippet>
       <CodeSnippet CssClass="language-text">
   Issuer (signer)                         Client or API (verifier)
   header + claims -- base64url encode --&gt; header.payload
@@ -70,10 +107,32 @@
                                                        |-- validate claims and purpose
       </CodeSnippet>
       <p>With a symmetric signature, the issuer and verifiers share a secret, so every verifier capable of checking a token could also create one. With an asymmetric signature, the issuer signs with a private key and publishes corresponding public keys for verification. RSA and elliptic-curve (EC) signature algorithms are asymmetric families; select algorithms from trusted provider configuration rather than accepting an algorithm chosen by the token.</p>
-      <p>RSA and EC use different mathematical schemes; both let a verifier check a signature without receiving the signing key. Appropriately selected EC curves and algorithms can provide comparable security with smaller keys and signatures, but compatibility and approved algorithms matter more than choosing a family by size alone. For either family, the private key stays with the issuer. A valid signature establishes integrity under the key used; it identifies a trusted issuer only when the verifier has securely bound that key to the configured issuer.</p>
+      <details>
+        <summary>Optional: compare RSA and EC signatures</summary>
+        <p>A key type and a signing algorithm are different choices. RSA keys can be used with either the RS256 or PS256 signing scheme; ES256 uses an EC key on the P-256 curve. Each example uses SHA-256 to hash the signed input.</p>
+        <CodeSnippet CssClass="language-text">
+  Key generation                       Signing and verification
+  --------------                       ------------------------
+  Secure randomness --&gt; RSA key pair --&gt; RS256: private key + input --&gt; signature
+                         |              PS256: private key + input + salt --&gt; signature
+                         +-- public key + input + signature --&gt; verify
+
+  Secure randomness --&gt; EC key pair ---&gt; ES256: private key + input + nonce --&gt; signature
+                         +-- public key + input + signature --&gt; verify
+        </CodeSnippet>
+        <p>RS256 uses RSA with PKCS#1 v1.5 signing: the same key and input produce the same signature. PS256 uses RSA-PSS, which adds a randomly generated salt, so signatures for the same key and input normally differ. Both can be verified with the corresponding RSA public key and the right algorithm.</p>
+        <p>ES256 uses ECDSA. Its per-signature nonce is different from the OIDC sign-in nonce: it must remain secret and must not be reused across different messages with the same key, or the private key can be exposed. Some implementations derive it deterministically instead of generating fresh randomness. Let a maintained cryptographic library handle key generation and signing rather than constructing these values yourself.</p>
+      </details>
+      <p>For either asymmetric family, the private key stays with the issuer. A valid signature establishes integrity under the key used; it identifies a trusted issuer only when the verifier has securely bound that key to the configured issuer.</p>
       <p>Obtain public keys from the trusted issuer's JWKS endpoint. A sound rotation plan publishes a new public key before signing with it and retains old verification keys long enough for previously issued tokens to expire. A verifier may refresh a cached key set for an unknown key identifier, but should rate-limit refreshes and reject tokens that still fail validation.</p>
-      <p>For a signed JWT, verify the signature and then check the expected issuer, audience, expiry, token purpose/type, and any required claims. OIDC clients validate ID tokens for themselves; APIs validate access tokens for themselves. With opaque-token introspection, the API must establish that the token is active for that resource and has the required authority, using the audience/resource and scope fields or equivalent binding defined by the provider. Introspection response fields beyond <Highlight>active</Highlight> are not guaranteed to be identical across providers.</p>
+      <p>For a signed JWT, verify the signature and then check the expected issuer, audience, expiry, not-before time when present, token purpose/type, and any required claims. OIDC clients validate ID tokens for themselves; APIs validate access tokens for themselves. With opaque-token introspection, the API must establish that the token is active for that resource and has the required authority, using the audience/resource and scope fields or equivalent binding defined by the provider. Introspection response fields beyond <Highlight>active</Highlight> are not guaranteed to be identical across providers.</p>
       <p>Introspection adds a network call to the authorization server; caching its response reduces calls but can delay awareness of revocation. Local JWT validation avoids that call on every request, but an offline API may continue accepting a revoked JWT until expiry unless it has an additional revocation mechanism.</p>
+      <h4>Check your understanding</h4>
+      <details>
+        <summary>The calendar app needs to call the calendar API. Which token should it send?</summary>
+        <p>An access token intended for that API. The ID token tells the client about sign-in; it is not the API credential.</p>
+      </details>
+      <p>Next, follow the <a href="/blogs/oauth-openid-connect-flows/">authorization code exchange</a> to see where these tokens come from. The <a href="/blogs/oauth-openid-connect-best-practices/">best practices article</a> covers advanced authentication claims and operational checks.</p>
 
       <p>Standards: <a href="https://www.rfc-editor.org/rfc/rfc6749.html" target="_blank" rel="noopener noreferrer">OAuth 2.0, RFC 6749 <span class="sr-only">(opens in a new tab)</span></a>, <a href="https://openid.net/specs/openid-connect-core-1_0.html" target="_blank" rel="noopener noreferrer">OpenID Connect Core 1.0 <span class="sr-only">(opens in a new tab)</span></a>, <a href="https://openid.net/specs/openid-connect-discovery-1_0.html" target="_blank" rel="noopener noreferrer">OpenID Connect Discovery <span class="sr-only">(opens in a new tab)</span></a>, <a href="https://www.rfc-editor.org/rfc/rfc8414.html" target="_blank" rel="noopener noreferrer">OAuth Authorization Server Metadata, RFC 8414 <span class="sr-only">(opens in a new tab)</span></a>, <a href="https://www.rfc-editor.org/rfc/rfc7519.html" target="_blank" rel="noopener noreferrer">JSON Web Token (JWT), RFC 7519 <span class="sr-only">(opens in a new tab)</span></a>, <a href="https://www.rfc-editor.org/rfc/rfc7515.html" target="_blank" rel="noopener noreferrer">JSON Web Signature (JWS), RFC 7515 <span class="sr-only">(opens in a new tab)</span></a>, <a href="https://www.rfc-editor.org/rfc/rfc7518.html" target="_blank" rel="noopener noreferrer">JSON Web Algorithms (JWA), RFC 7518 <span class="sr-only">(opens in a new tab)</span></a>, <a href="https://www.rfc-editor.org/rfc/rfc8725.html" target="_blank" rel="noopener noreferrer">JWT Best Current Practices, RFC 8725 <span class="sr-only">(opens in a new tab)</span></a>, and <a href="https://www.rfc-editor.org/rfc/rfc7662.html" target="_blank" rel="noopener noreferrer">Token Introspection, RFC 7662 <span class="sr-only">(opens in a new tab)</span></a>.</p>
     </How>
