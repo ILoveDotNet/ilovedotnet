@@ -60,6 +60,7 @@ Your support helps more developers discover free .NET learning resources.
 39. [Memory](https://github.com/orgs/ILoveDotNet/projects/43)
 40. [Aspire](https://github.com/orgs/ILoveDotNet/projects/44)
 41. [OAuth and OpenID Connect](https://github.com/orgs/ILoveDotNet/projects/45)
+42. [System Design](https://github.com/orgs/ILoveDotNet/projects/46)
 
 # Our Official Network
 | Platform  | Link                                      | Status                                                                                                                                                                                                                               |

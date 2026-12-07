@@ -33,6 +33,7 @@ public class Sitemaps
       "sitemap-blog-security.xml",
       "sitemap-blog-signalr.xml",
       "sitemap-blog-solid.xml",
+      "sitemap-blog-system-design.xml",
       "sitemap-blog-tdd.xml",
       "sitemap-blog-testing.xml",
       "sitemap-blog-webapi.xml",

@@ -182,6 +182,11 @@ public class LazyLoaderService(
           await LoadAssembliesAsync("SOLIDDemoComponents.wasm");
         }
 
+        if (path.Contains("system-design", StringComparison.OrdinalIgnoreCase))
+        {
+          await LoadAssembliesAsync("SystemDesignDemoComponents.wasm");
+        }
+
         if (path.Contains("testing", StringComparison.OrdinalIgnoreCase))
         {
           await LoadAssembliesAsync("TestingDemoComponents.wasm");

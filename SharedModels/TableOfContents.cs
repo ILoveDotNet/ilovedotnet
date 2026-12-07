@@ -109,6 +109,7 @@ public class TableOfContents
     _fullContents.AddRange(new SecurityLearningPath().FullContents);
     _fullContents.AddRange(new SignalRLearningPath().FullContents);
     _fullContents.AddRange(new SOLIDLearningPath().FullContents);
+    _fullContents.AddRange(new SystemDesignLearningPath().FullContents);
     _fullContents.AddRange(new TalkLearningPath().FullContents);
     _fullContents.AddRange(new TDDLearningPath().FullContents);
     _fullContents.AddRange(new TestingLearningPath().FullContents);
