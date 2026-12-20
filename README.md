@@ -61,6 +61,7 @@ Your support helps more developers discover free .NET learning resources.
 40. [Aspire](https://github.com/orgs/ILoveDotNet/projects/44)
 41. [OAuth and OpenID Connect](https://github.com/orgs/ILoveDotNet/projects/45)
 42. [System Design](https://github.com/orgs/ILoveDotNet/projects/46)
+43. [Authentication and Authorization](https://github.com/orgs/ILoveDotNet/projects/47)
 
 # Our Official Network
 | Platform  | Link                                      | Status                                                                                                                                                                                                                               |

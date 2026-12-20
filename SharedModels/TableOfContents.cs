@@ -82,6 +82,7 @@ public class TableOfContents
     _timeProvider = timeProvider;
     _fullContents.AddRange(new AILearningPath().FullContents);
     _fullContents.AddRange(new AspireLearningPath().FullContents);
+    _fullContents.AddRange(new AuthenticationAndAuthorizationLearningPath().FullContents);
     _fullContents.AddRange(new BlazorLearningPath().FullContents);
     _fullContents.AddRange(new CachingLearningPath().FullContents);
     _fullContents.AddRange(new DatabaseLearningPath().FullContents);

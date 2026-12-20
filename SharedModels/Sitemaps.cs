@@ -6,6 +6,7 @@ public class Sitemaps
       "sitemap-authors.xml",
       "sitemap-blog-ai.xml",
       "sitemap-blog-aspire.xml",
+      "sitemap-blog-authentication-and-authorization.xml",
       "sitemap-blog-blazor-wasm.xml",
       "sitemap-blog-caching.xml",
       "sitemap-blog-database.xml",

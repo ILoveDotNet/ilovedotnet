@@ -46,6 +46,11 @@ public class LazyLoaderService(
           await LoadAssembliesAsync("AspireDemoComponents.wasm");
         }
 
+        if (path.Contains("authentication-and-authorization", StringComparison.OrdinalIgnoreCase))
+        {
+          await LoadAssembliesAsync("AuthenticationAndAuthorizationDemoComponents.wasm");
+        }
+
         if (path.Contains("blazor", StringComparison.OrdinalIgnoreCase))
         {
           await LoadAssembliesAsync("BlazorDemoComponents.wasm");
